@@ -101,6 +101,11 @@ export const SEED_PROFILE: AgreementProfile = {
       "delivered": "delivered",
       "return in process": "return_initiated",
       "returned": "returned_to_origin",
+      // Sonic API ("Shipment - " prefix is stripped by the adapter)
+      "arrival service center": "in_transit",
+      "arrived at origin": "in_transit",
+      "delivery unsuccessful": "delivery_attempted",
+      "cancelled": "cancelled",
     },
     // TCS: deliveryinfo/checkpoint statuses from GetDynamicTrackDetail.
     tcs: {

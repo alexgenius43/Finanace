@@ -208,6 +208,15 @@ export async function handleCourierWebhook(integrationId: string, body: unknown,
   return snaps.length;
 }
 
+/** The live adapter for a courier, or a clear error. Booking never runs against mocks. */
+export async function liveCourierAdapter(orgId: string, courierId: string) {
+  const i = await (await icol()).findOne({ orgId, type: "courier", refId: courierId });
+  if (!i) throw new BusinessError("Courier integration not found");
+  if (i.mode !== "live" || !i.credentialsEnc) throw new BusinessError(`${i.label} is not in Live mode with credentials saved (Integrations page)`);
+  if (!i.enabled) throw new BusinessError(`${i.label} integration is disabled`);
+  return courierAdapter(i.provider as "trax", "live", creds(i));
+}
+
 export async function tcsSettlementByInvoice(ctx: Ctx, integrationId: string, invoiceNo: string) {
   requirePerm(ctx, "import:upload");
   const i = await (await icol()).findOne({ _id: integrationId, orgId: ctx.orgId });

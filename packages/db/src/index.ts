@@ -15,3 +15,4 @@ export * from "./services/sync";
 export * from "./services/stock";
 export * from "./services/metrics";
 export * from "./services/alerts";
+export * from "./services/booking";

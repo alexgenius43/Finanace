@@ -41,7 +41,7 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
       <PageHeader
         title="Shipments"
         description="Courier bookings are the source of truth for shipments, COD amounts and delivery status (courier-first)."
-        actions={manage ? <LinkButton href="/shipments/matching" variant="outline" size="sm">Matching queue</LinkButton> : null}
+        actions={manage ? <div className="flex gap-2"><LinkButton href="/shipments/book" size="sm">Book shipment</LinkButton><LinkButton href="/shipments/matching" variant="outline" size="sm">Matching queue</LinkButton></div> : null}
       />
       <Notice>
         <strong>Tip:</strong> put the Shopify order number (e.g. <span className="font-mono">#1042</span>) in the booking&apos;s reference / order-id field in the courier portal. It removes almost all manual matching.

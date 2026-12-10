@@ -14,7 +14,7 @@ const FIELDS: Record<string, { key: string; label: string; secret?: boolean }[]>
   shopify: [{ key: "shopDomain", label: "Shop domain (x.myshopify.com)" }, { key: "accessToken", label: "Admin API access token", secret: true }, { key: "apiVersion", label: "API version (e.g. 2026-10)" }, { key: "webhookSecret", label: "Webhook signing secret", secret: true }],
   leopards: [{ key: "apiKey", label: "API key", secret: true }, { key: "apiPassword", label: "API password", secret: true }, { key: "baseUrl", label: "Base URL (blank = production)" }, { key: "webhookSecret", label: "Push API shared secret (x-api-key header)", secret: true }],
   tcs: [{ key: "bearerToken", label: "Bearer token (issued by TCS)", secret: true }, { key: "clientId", label: "Client ID (only if no Bearer token)" }, { key: "clientSecret", label: "Client secret (only if no Bearer token)", secret: true }, { key: "username", label: "eCom username (Authentication API)" }, { key: "password", label: "eCom password", secret: true }, { key: "customerNo", label: "TCS account no. (needed for payments + booking intake)" }, { key: "baseUrl", label: "Base URL (blank = ociconnect production)" }],
-  trax: [{ key: "apiKey", label: "API key (from portal)", secret: true }],
+  trax: [{ key: "apiKey", label: "Sonic API key (portal → Profile → API Key)", secret: true }, { key: "baseUrl", label: "Base URL (blank = https://sonic.pk/api; testing = https://app.sonic.pk/api)" }],
   meta: [{ key: "accessToken", label: "System User access token", secret: true }, { key: "apiVersion", label: "Graph API version (e.g. v24.0)" }],
 };
 

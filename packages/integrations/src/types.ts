@@ -24,6 +24,26 @@ export interface SettlementIn {
   netReceivedMinor: number;
 }
 
+/** What a courier needs to book one parcel. Money is whole rupees (couriers want integers). */
+export interface BookingRequest {
+  orderRef: string;
+  consignee: { name: string; phone: string; phone2?: string; email: string; address: string; cityId: number };
+  codRupees: number;
+  weightKg: number;
+  description: string;
+  quantity: number;
+  productTypeId: number;
+  shippingModeId: number;
+  pickupAddressId: number;
+  pickupDate: string; // YYYY-MM-DD
+  instructions?: string;
+  openShipment?: boolean;
+}
+export interface BookingResult {
+  cn: string;
+  raw?: unknown;
+}
+
 export interface CourierAdapter {
   provider: "leopards" | "trax" | "tcs";
   testConnection(): Promise<Result>;
@@ -33,6 +53,9 @@ export interface CourierAdapter {
   listBookings?(range: { from: string; to: string }): Promise<ShipmentSnapshot[]>;
   handleWebhook?(body: unknown, headers: Record<string, string>): Promise<ShipmentSnapshot[]>;
   fetchSettlements?(range: { from: string; to: string }): Promise<SettlementIn[]>;
+  /** Booking from the app. Never retried automatically: a retry after a timeout could double-book. */
+  book?(req: BookingRequest): Promise<BookingResult>;
+  cancelBooking?(cn: string): Promise<Result>;
 }
 
 export interface ShopifyOrderIn {
