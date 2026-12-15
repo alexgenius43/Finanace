@@ -84,3 +84,39 @@ describe("Trax booking", () => {
     await expect(new TraxAdapter({ apiKey: "KEY" }).book(req)).rejects.toThrow(/already been taken/);
   });
 });
+
+describe("Trax settlements and webhook validation", () => {
+  it("webhookCns validates synchronously without calling the API", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const a = new TraxAdapter({ apiKey: "KEY" });
+    expect(a.webhookCns([{ tracking_number: "202202366397" }, { tracking_number: "202202366397" }])).toEqual(["202202366397"]);
+    expect(() => a.webhookCns({})).toThrow(/tracking_number/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("groups processed payments by payment_id into one settlement and skips unpaid CNs", async () => {
+    const fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes("/payments")) {
+        return json({
+          status: 0,
+          payments: {
+            "111": [{ payment_status: "Processed", payment_date: "2026-12-10 11:10:47", payment_method: "IBFT", payment_type: "Delivered", payment_id: 5463 }],
+            "222": [{ payment_status: "Processed", payment_date: "2026-12-10 11:10:47", payment_method: "IBFT", payment_type: "Returned", payment_id: 5463 }],
+            "333": [{ payment_status: "Pending", payment_date: "", payment_method: "", payment_type: "Delivered", payment_id: 0 }],
+          },
+        });
+      }
+      return json({ status: 0, charges: { weight_charges: "200.00", fuel_surcharge: "20.00", cash_handling_charges: "10.00", gst: "30.00" } });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const r = await new TraxAdapter({ apiKey: "KEY" }).fetchSettlementsForCns(["111", "222", "333"], new Map([["111", 150_000], ["222", 90_000]]));
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ reference: "SONIC-5463", date: "2026-12-10" });
+    expect(r[0]!.lines).toEqual([
+      { cn: "111", codMinor: 150_000, freightMinor: 25_000, codFeeMinor: 1_000, returnFeeMinor: 0 },
+      { cn: "222", codMinor: 0, freightMinor: 25_000, codFeeMinor: 1_000, returnFeeMinor: 0 },
+    ]);
+    expect(r[0]!.netReceivedMinor).toBe(150_000 - 26_000 - 26_000);
+  });
+});

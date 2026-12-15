@@ -1,6 +1,6 @@
 import { addDays, karachiDate, periodBounds } from "@delta/core";
 import {
-  courierAdapter, decryptJson, encryptJson, LeopardsAdapter, metaAdapter, shopifyAdapter, TcsAdapter,
+  courierAdapter, decryptJson, encryptJson, LeopardsAdapter, metaAdapter, shopifyAdapter, TcsAdapter, TraxAdapter,
   type AdInsightRow, type ShopifyOrderIn,
 } from "@delta/integrations";
 import { getDb } from "../client";
@@ -176,36 +176,62 @@ async function syncCourier(i: IntegrationDoc, range?: { from: string; to: string
     await db.collection<ShipmentDoc>("shipments").updateMany({ _id: { $in: missed } }, { $inc: { pollMisses: 1 } as never, $set: { lastPolledAt: new Date() } });
     await db.collection<ShipmentDoc>("shipments").updateMany({ _id: { $in: missed }, pollMisses: { $gte: 3 } } as never, { $set: { pollStopped: true } as never });
   }
-  // 3. Settlements by API where documented (Leopards getShippingCharges grouped by cheque no).
+  // 3. Settlements by API where documented (Leopards getShippingCharges, Sonic /payments).
   let settlements = 0;
-  if (i.mode === "live" && a instanceof LeopardsAdapter) {
+  if (i.mode === "live" && (a instanceof LeopardsAdapter || a instanceof TraxAdapter)) {
     const unsettled = await db.collection<ShipmentDoc>("shipments").find({ orgId: i.orgId, courierId: i.refId, settlementId: null, normalizedStatus: { $in: ["delivered", "returned_to_origin"] } }).limit(500).toArray();
-    const known = new Set((await db.collection("cod_settlements").distinct("reference", { orgId: i.orgId, courierId: i.refId })) as string[]);
-    const statusByCn = new Map(unsettled.map((x) => [x.cn, x.normalizedStatus]));
-    for (const s of await a.fetchSettlementsForCns(unsettled.map((x) => x.cn))) {
-      if (known.has(s.reference)) continue;
-      // LCS reports the booked collect amount even for returned parcels; nothing was collected on those.
-      for (const l of s.lines) if (statusByCn.get(l.cn.toUpperCase()) === "returned_to_origin") l.codMinor = 0;
-      s.netReceivedMinor = s.lines.reduce((t, l) => t + l.codMinor - l.freightMinor - l.codFeeMinor - l.returnFeeMinor, 0);
-      await recordSettlement(ctx, { ...s, courierId: i.refId, source: "api", date: s.date || karachiDate() });
-      settlements++;
-    }
+    settlements = await recordApiSettlements(ctx, i, a, unsettled);
   }
   if (intake) await runMatching(ctx);
   return { intake, polled: open.length, settlements };
 }
 
+
+/** Pull paid-out settlements for delivered/returned CNs and post each exactly once (keyed by the courier's reference). */
+async function recordApiSettlements(ctx: ReturnType<typeof systemCtx>, i: IntegrationDoc, a: LeopardsAdapter | TraxAdapter, unsettled: ShipmentDoc[]) {
+  if (!unsettled.length) return 0;
+  const db = await getDb();
+  const known = new Set((await db.collection("cod_settlements").distinct("reference", { orgId: i.orgId, courierId: i.refId })) as string[]);
+  const statusByCn = new Map(unsettled.map((x) => [x.cn, x.normalizedStatus]));
+  const codByCn = new Map(unsettled.map((x) => [x.cn, x.codAmountMinor ?? 0]));
+  let n = 0;
+  for (const s of await a.fetchSettlementsForCns(unsettled.map((x) => x.cn), codByCn)) {
+    if (known.has(s.reference)) continue;
+    // The courier reports the booked collect amount even for returned parcels; nothing was collected on those.
+    for (const l of s.lines) if (statusByCn.get(l.cn.toUpperCase()) === "returned_to_origin") l.codMinor = 0;
+    s.netReceivedMinor = s.lines.reduce((t, l) => t + l.codMinor - l.freightMinor - l.codFeeMinor - l.returnFeeMinor, 0);
+    await recordSettlement(ctx, { ...s, courierId: i.refId, source: "api", date: s.date || karachiDate() });
+    n++;
+  }
+  return n;
+}
+
 /** Courier webhook (Leopards Push API). Returns number of events stored. */
-export async function handleCourierWebhook(integrationId: string, body: unknown, headers: Record<string, string>) {
+export async function handleCourierWebhook(integrationId: string, body: unknown, headers: Record<string, string>, opts?: { defer?: (work: Promise<unknown>) => void }) {
   const i = await (await icol()).findOne({ _id: integrationId });
   if (!i || i.type !== "courier" || !i.enabled) throw Object.assign(new Error("Unknown integration"), { status: 404 });
   const a = courierAdapter(i.provider as "leopards", i.mode, creds(i));
   if (!a.handleWebhook) throw Object.assign(new Error("Webhooks not supported for this courier"), { status: 400 });
-  const snaps = await a.handleWebhook(body, headers);
-  const ctx = systemCtx(`webhook:${i.provider}`);
-  for (const s of snaps) await upsertShipment(ctx, i.refId, s, "webhook");
-  await (await icol()).updateOne({ _id: i._id }, { $set: { lastSuccessAt: new Date() } });
-  return snaps.length;
+  const process = async () => {
+    const snaps = await a.handleWebhook!(body, headers);
+    const ctx = systemCtx(`webhook:${i.provider}`);
+    for (const s of snaps) await upsertShipment(ctx, i.refId, s, "webhook");
+    // Sonic's Payment Status webhook: record the payout as soon as it lands instead of waiting for the next poll.
+    if (a instanceof TraxAdapter && i.mode === "live" && snaps.length) {
+      const db = await getDb();
+      const unsettled = await db.collection<ShipmentDoc>("shipments").find({ orgId: i.orgId, courierId: i.refId, cn: { $in: snaps.map((x) => x.cn.toUpperCase()) }, settlementId: null, normalizedStatus: { $in: ["delivered", "returned_to_origin"] } }).toArray();
+      await recordApiSettlements(ctx, i, a, unsettled);
+    }
+    await (await icol()).updateOne({ _id: i._id }, { $set: { lastSuccessAt: new Date() } });
+    return snaps.length;
+  };
+  // Sonic gives a webhook 3 seconds and blocks the subscription after 5 failures, so validate fast, answer, and do the work after.
+  if (a instanceof TraxAdapter && opts?.defer) {
+    a.webhookCns(body);
+    opts.defer(process().catch((e) => console.error("[trax webhook]", (e as Error).message)));
+    return 0;
+  }
+  return process();
 }
 
 /** The live adapter for a courier, or a clear error. Booking never runs against mocks. */

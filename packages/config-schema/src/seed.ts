@@ -105,6 +105,10 @@ export const SEED_PROFILE: AgreementProfile = {
       "arrival service center": "in_transit",
       "arrived at origin": "in_transit",
       "delivery unsuccessful": "delivery_attempted",
+      "re-attempt - requested": "delivery_attempted",
+      "return confirm": "return_initiated",
+      "return confirmation pending": "return_initiated",
+      "replacement-exchanged": "delivered",
       "cancelled": "cancelled",
     },
     // TCS: deliveryinfo/checkpoint statuses from GetDynamicTrackDetail.

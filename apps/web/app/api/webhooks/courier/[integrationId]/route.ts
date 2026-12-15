@@ -1,4 +1,5 @@
 import { handleCourierWebhook } from "@delta/db";
+import { after } from "next/server";
 
 /**
  * Leopards Push API callback. LCS POSTs { data: [...] } and expects 202 with [{status:1, errors:[]}],
@@ -14,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ integra
   }
   try {
     const headers = Object.fromEntries([...req.headers.entries()].map(([k, v]) => [k.toLowerCase(), v]));
-    await handleCourierWebhook(integrationId, body, headers);
+    await handleCourierWebhook(integrationId, body, headers, { defer: (work) => after(work) });
     return Response.json([{ status: 1, errors: [] }], { status: 202 });
   } catch (e) {
     const status = (e as { status?: number }).status ?? 400;

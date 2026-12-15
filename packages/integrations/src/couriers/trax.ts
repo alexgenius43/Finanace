@@ -1,4 +1,4 @@
-import type { BookingRequest, BookingResult, CourierAdapter, Result, ShipmentSnapshot } from "../types";
+import type { BookingRequest, BookingResult, CourierAdapter, Result, SettlementIn, ShipmentSnapshot } from "../types";
 import { CircuitBreaker, httpJson, rupeesToMinor } from "../http";
 
 /**
@@ -229,11 +229,45 @@ export class TraxAdapter implements CourierAdapter {
    * { tracking_number, status, date_time, ... }. We only take the CN from the payload and re-read it from the API.
    */
   async handleWebhook(body: unknown): Promise<ShipmentSnapshot[]> {
+    return this.fetchTrackingBatch(this.webhookCns(body));
+  }
+
+  /** The CNs a webhook names (validated up front so the route can answer before any API call). */
+  webhookCns(body: unknown): string[] {
     const items = Array.isArray(body) ? body : [body];
     const cns = [...new Set(items.map((b) => String((b as { tracking_number?: unknown })?.tracking_number ?? "").replace(/\D/g, "")).filter(Boolean))];
     if (!cns.length) throw Object.assign(new Error("Bad request: missing tracking_number"), { status: 400 });
     if (cns.length > 20) throw Object.assign(new Error("Bad request: too many tracking numbers"), { status: 400 });
-    return this.fetchTrackingBatch(cns);
+    return cns;
+  }
+
+  /**
+   * Settlements from /payments: CNs with a processed payment are grouped by payment_id into one settlement each.
+   * The API does not return the COD amount, so the caller supplies what we booked (rupees→minor already).
+   */
+  async fetchSettlementsForCns(cns: string[], codByCn: Map<string, number> = new Map()): Promise<SettlementIn[]> {
+    const by = new Map<string, SettlementIn>();
+    for (let i = 0; i < cns.length; i += 50) {
+      const payments = await this.fetchPayments(cns.slice(i, i + 50));
+      for (const [cn, list] of Object.entries(payments)) {
+        const p = [...list].reverse().find((x) => /processed/i.test(x.payment_status) && x.payment_id);
+        if (!p) continue;
+        let charges: { freightMinor: number; codFeeMinor: number };
+        try {
+          charges = await this.fetchCharges(cn);
+        } catch {
+          continue; // charges not final yet: try again on the next poll
+        }
+        const ref = `SONIC-${p.payment_id}`;
+        const s = by.get(ref) ?? { reference: ref, date: (p.payment_date ?? "").slice(0, 10), lines: [], netReceivedMinor: 0 };
+        const returned = /return/i.test(p.payment_type ?? "");
+        const line = { cn, codMinor: returned ? 0 : (codByCn.get(cn) ?? 0), freightMinor: charges.freightMinor, codFeeMinor: charges.codFeeMinor, returnFeeMinor: 0 };
+        s.lines.push(line);
+        s.netReceivedMinor += line.codMinor - line.freightMinor - line.codFeeMinor;
+        by.set(ref, s);
+      }
+    }
+    return [...by.values()];
   }
 }
 
