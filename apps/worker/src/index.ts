@@ -88,7 +88,7 @@ async function drainQueue() {
       let result: unknown = null;
       if (job.type === "sync") result = await runIntegration(job.params.integrationId, { from: job.params.from, to: job.params.to });
       await db.collection("jobs").updateOne({ _id: job._id }, { $set: { status: "done", finishedAt: new Date(), result } });
-      log("queue.ok", { id: job._id, type: job.type });
+      log("queue.ok", { id: job._id, type: job.type, result });
     } catch (e) {
       const failed = (job.attempts ?? 1) >= 3;
       await db.collection("jobs").updateOne({ _id: job._id }, { $set: { status: failed ? "failed" : "queued", error: (e as Error).message } });
