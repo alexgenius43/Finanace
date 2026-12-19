@@ -120,16 +120,3 @@ describe("Trax settlements and webhook validation", () => {
     expect(r[0]!.netReceivedMinor).toBe(150_000 - 26_000 - 26_000);
   });
 });
-
-describe("Trax import by order id", () => {
-  it("returns CNs for an order id and nothing when Sonic has none", async () => {
-    const fetch = vi.fn()
-      .mockResolvedValueOnce(json({ status: 0, details: [{ tracking_number: 20222315751328 }, { tracking_number: "20222315751328" }] }))
-      .mockResolvedValueOnce(json({ status: 1, message: "No shipment" }));
-    vi.stubGlobal("fetch", fetch);
-    const a = new TraxAdapter({ apiKey: "KEY" });
-    expect(await a.findCnsByOrderId("1042")).toEqual(["20222315751328"]);
-    expect(String(fetch.mock.calls[0]![0])).toBe("https://sonic.pk/api/shipment/status/order_id?order_id=1042&type=0");
-    expect(await a.findCnsByOrderId("9999")).toEqual([]);
-  });
-});

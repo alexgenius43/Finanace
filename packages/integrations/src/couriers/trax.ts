@@ -210,18 +210,6 @@ export class TraxAdapter implements CourierAdapter {
     return { contentType: res.headers.get("content-type") ?? "application/octet-stream", body: await res.arrayBuffer() };
   }
 
-  /** GET /shipment/status/order_id — Sonic has no list-by-date endpoint, so old bookings are found by the order id they were booked with. */
-  async findCnsByOrderId(orderId: string): Promise<string[]> {
-    try {
-      const r = await this.get<{ status: number; details?: { tracking_number: string | number }[] }>("/shipment/status/order_id", { order_id: orderId, type: "0" });
-      if (r.status !== 0) return [];
-      return [...new Set((r.details ?? []).map((d) => String(d.tracking_number ?? "").replace(/\D/g, "")).filter(Boolean))];
-    } catch (e) {
-      if (/HTTP 4(04|22)/.test((e as Error).message)) return [];
-      throw e;
-    }
-  }
-
   /** GET /shipment/payment_status */
   async fetchPaymentStatus(cn: string) {
     const r = await this.get<{ status: number; current_payment_status?: string }>("/shipment/payment_status", { tracking_number: cn });
