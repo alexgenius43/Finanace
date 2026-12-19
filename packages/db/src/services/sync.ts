@@ -159,6 +159,8 @@ async function syncCourier(i: IntegrationDoc, range?: { from: string; to: string
       intake++;
     }
   }
+  // 1b. Sonic has no "list bookings" endpoint: on an explicit resync, look up each COD order in the range by order id.
+  if (range && a instanceof TraxAdapter && i.mode === "live") intake += await importTraxByOrders(ctx, i, a, range);
   // 2. Poll tracking for open shipments.
   const open = await shipmentsToPoll(i.orgId, i.refId, i.settings.pollHours ?? 4);
   for (const s of open) cache.set(s.cn, await bookedAt(s.cn));
@@ -186,6 +188,39 @@ async function syncCourier(i: IntegrationDoc, range?: { from: string; to: string
   return { intake, polled: open.length, settlements };
 }
 
+
+/** Find Sonic parcels booked outside the app (portal) by looking up each unshipped COD order by its name, e.g. "#1042" then "1042". */
+async function importTraxByOrders(ctx: ReturnType<typeof systemCtx>, i: IntegrationDoc, a: TraxAdapter, range: { from: string; to: string }) {
+  const db = await getDb();
+  const from = new Date(`${range.from}T00:00:00+05:00`);
+  const to = new Date(new Date(`${range.to}T00:00:00+05:00`).getTime() + 86_400_000);
+  const orders = await db.collection("orders").find({ orgId: i.orgId, paymentMethod: "cod", cancelledAt: null, createdAt: { $gte: from, $lt: to } }).sort({ createdAt: 1 }).limit(400).toArray();
+  if (!orders.length) return 0;
+  const shipCol = db.collection<ShipmentDoc>("shipments");
+  const haveOrder = new Set((await shipCol.distinct("orderId", { orgId: i.orgId, orderId: { $in: orders.map((o) => String(o._id)) } })) as string[]);
+  const haveRef = new Set((await shipCol.distinct("orderRef", { orgId: i.orgId, courierId: i.refId })).map((r) => String(r ?? "").replace(/^#/, "").toLowerCase()));
+  let n = 0;
+  for (const o of orders) {
+    const name = String(o.name ?? "").trim();
+    const bare = name.replace(/^#/, "");
+    if (!bare || haveOrder.has(String(o._id)) || haveRef.has(bare.toLowerCase())) continue;
+    let cns: string[] = [];
+    for (const variant of name === bare ? [bare] : [name, bare]) {
+      cns = await a.findCnsByOrderId(variant);
+      if (cns.length) break;
+    }
+    for (const cn of cns) {
+      if (await shipCol.findOne({ orgId: i.orgId, courierId: i.refId, cn })) continue;
+      try {
+        await upsertShipment(ctx, i.refId, await a.fetchTracking(cn), "api");
+        n++;
+      } catch (e) {
+        console.error("[trax import]", cn, (e as Error).message);
+      }
+    }
+  }
+  return n;
+}
 
 /** Pull paid-out settlements for delivered/returned CNs and post each exactly once (keyed by the courier's reference). */
 async function recordApiSettlements(ctx: ReturnType<typeof systemCtx>, i: IntegrationDoc, a: LeopardsAdapter | TraxAdapter, unsettled: ShipmentDoc[]) {
