@@ -28,7 +28,7 @@ async function main() {
     { email: "staff@deltalabs.pk", name: "Ops Staff", role: "staff" },
     { email: "accountant@example.com", name: "Independent Accountant", role: "accountant", accessExpiresAt: new Date(Date.now() + 90 * 86_400_000) },
   ];
-  for (const u of users) await up("users", `user:${u.role}`, { ...u, passwordHash: hashPassword(PASSWORD), status: "active", totpSecret: null });
+  for (const u of users) await up("users", `user:${u.role}`, { ...u, passwordHash: hashPassword(PASSWORD), status: "active" });
 
   const profile = AgreementProfile.parse({ ...SEED_PROFILE, partners: SEED_PROFILE.partners.map((p) => ({ ...p, userId: p.partnerId === "muhammad" ? "user:owner" : "user:md" })) });
   await up("agreement_profiles", "profile-v1", { ...profile, activatedAt: now, changeNote: "Seed: agreement Draft 3" });

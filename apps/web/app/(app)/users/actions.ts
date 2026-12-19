@@ -10,7 +10,7 @@ export async function addUser(_: ActionState, fd: FormData) {
     if (pw.length < 12) throw new BusinessError("Password must be at least 12 characters");
     const db = await getDb();
     if (await db.collection("users").findOne({ orgId: ORG_ID, email })) throw new BusinessError("A user with that email exists");
-    const doc = { _id: newId(), orgId: ORG_ID, name: str(fd, "name"), email, role: str(fd, "role"), status: "active", passwordHash: hashPassword(pw), totpSecret: null, accessExpiresAt: str(fd, "accessExpiresAt") ? new Date(str(fd, "accessExpiresAt") + "T23:59:59+05:00") : null, createdAt: new Date(), createdBy: ctx.userId };
+    const doc = { _id: newId(), orgId: ORG_ID, name: str(fd, "name"), email, role: str(fd, "role"), status: "active", passwordHash: hashPassword(pw), accessExpiresAt: str(fd, "accessExpiresAt") ? new Date(str(fd, "accessExpiresAt") + "T23:59:59+05:00") : null, createdAt: new Date(), createdBy: ctx.userId };
     await db.collection("users").insertOne(doc as never);
     await audit(ctx, "user.create", "user", doc._id, null, { email, role: doc.role });
     return "User added";
@@ -39,11 +39,29 @@ export async function saveRoles(_: ActionState, fd: FormData) {
     const roles = await db.collection("roles").find({ orgId: ORG_ID }).toArray();
     for (const r of roles) {
       const permissions = r.key === "owner" ? [...PERMISSIONS] : PERMISSIONS.filter((p) => fd.get(`${r.key}|${p}`) === "on");
-      const requireTotp = fd.get(`${r.key}|__totp`) === "on";
-      if (JSON.stringify(permissions) === JSON.stringify(r.permissions) && requireTotp === r.requireTotp) continue;
-      await db.collection("roles").updateOne({ _id: r._id }, { $set: { permissions, requireTotp, updatedAt: new Date() } });
-      await audit(ctx, "role.update", "role", r.key, { permissions: r.permissions }, { permissions, requireTotp });
+      if (JSON.stringify(permissions) === JSON.stringify(r.permissions)) continue;
+      await db.collection("roles").updateOne({ _id: r._id }, { $set: { permissions, updatedAt: new Date() } });
+      await audit(ctx, "role.update", "role", r.key, { permissions: r.permissions }, { permissions });
     }
     return "Role matrix saved";
+  }, ["/users"]);
+}
+
+/** Permanently removes a user. Owner only (on top of users:manage); you cannot delete yourself or the last owner.
+ *  A snapshot goes to the audit log, and audit rows keep the name/role they were written with. */
+export async function deleteUser(_: ActionState, fd: FormData) {
+  return act("users:manage", async (ctx) => {
+    if (ctx.role !== "owner") throw new BusinessError("Only the owner can delete users");
+    if (fd.get("confirm") !== "on") throw new BusinessError("Tick the confirmation box to delete");
+    const db = await getDb();
+    const id = str(fd, "id");
+    const u = await db.collection("users").findOne({ _id: id as never, orgId: ORG_ID });
+    if (!u) throw new BusinessError("User not found");
+    if (String(u._id) === ctx.userId) throw new BusinessError("You cannot delete your own account");
+    if (u.role === "owner" && (await db.collection("users").countDocuments({ orgId: ORG_ID, role: "owner", status: "active" })) <= 1) throw new BusinessError("Cannot delete the last owner");
+    await db.collection("users").deleteOne({ _id: id as never });
+    await db.collection("sessions").deleteMany({ userId: id });
+    await audit(ctx, "user.delete", "user", id, { name: u.name, email: u.email, role: u.role, partnerId: u.partnerId ?? null }, null);
+    return `${u.name} deleted`;
   }, ["/users"]);
 }

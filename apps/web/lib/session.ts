@@ -25,7 +25,6 @@ export async function clientIp(): Promise<string> {
 export async function requireUser(perm?: string): Promise<SessionUser> {
   const u = await getUser();
   if (!u) redirect("/login");
-  if (u.mustEnableTotp) redirect("/login/totp-setup");
   if (perm && !u.permissions.includes(perm)) redirect(`/forbidden?need=${encodeURIComponent(perm)}`);
   return u;
 }

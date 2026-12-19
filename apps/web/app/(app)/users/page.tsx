@@ -3,12 +3,12 @@ import { Badge, Card, CardBody, CardHeader, Field, Input, PageHeader, Select, Ta
 import { ActionForm, Submit } from "@/components/action-form";
 import { requireUser } from "@/lib/session";
 import { day } from "@/lib/utils";
-import { addUser, saveRoles, updateUser } from "./actions";
+import { addUser, deleteUser, saveRoles, updateUser } from "./actions";
 
 export const metadata = { title: "Users & Roles" };
 
 export default async function Users() {
-  await requireUser("users:manage");
+  const me = await requireUser("users:manage");
   const db = await getDb();
   const [users, roles] = await Promise.all([db.collection("users").find({ orgId: ORG_ID }).sort({ role: 1 }).toArray(), db.collection("roles").find({ orgId: ORG_ID }).toArray()]);
   const roleOpts = roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>);
@@ -19,13 +19,12 @@ export default async function Users() {
         <Card>
           <CardHeader title="Users" />
           <Table>
-            <thead><tr><Th>User</Th><Th>Role</Th><Th>2FA</Th><Th>Access until</Th><Th>Update</Th></tr></thead>
+            <thead><tr><Th>User</Th><Th>Role</Th><Th>Access until</Th><Th>Update</Th></tr></thead>
             <tbody>
               {users.map((u) => (
                 <tr key={String(u._id)}>
                   <Td>{u.name}<div className="text-xs text-muted-foreground">{u.email}</div></Td>
                   <Td>{roles.find((r) => r.key === u.role)?.label ?? u.role}{u.status !== "active" ? <Badge tone="negative">{u.status}</Badge> : null}</Td>
-                  <Td>{u.totpSecret ? <Badge tone="positive">on</Badge> : <Badge>off</Badge>}</Td>
                   <Td>{u.accessExpiresAt ? day(u.accessExpiresAt) : "—"}</Td>
                   <Td>
                     <ActionForm action={updateUser} className="flex flex-wrap gap-1.5">
@@ -36,6 +35,13 @@ export default async function Users() {
                       <Input name="accessExpiresAt" type="date" defaultValue={u.accessExpiresAt ? new Date(u.accessExpiresAt).toISOString().slice(0, 10) : ""} className="h-8 w-36 text-[13px]" aria-label="Access until" />
                       <Submit size="xs" variant="outline">Save</Submit>
                     </ActionForm>
+                    {String(u._id) !== me._id ? (
+                      <ActionForm action={deleteUser} className="mt-1.5 flex items-center gap-2">
+                        <input type="hidden" name="id" value={String(u._id)} />
+                        <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" name="confirm" className="size-4" /> I want to delete {u.name}</label>
+                        <Submit size="xs" variant="outline" className="text-negative">Delete</Submit>
+                      </ActionForm>
+                    ) : null}
                   </Td>
                 </tr>
               ))}
@@ -43,7 +49,7 @@ export default async function Users() {
           </Table>
         </Card>
         <Card className="self-start">
-          <CardHeader title="Add user" description="Users are archived, never deleted." />
+          <CardHeader title="Add user" description="Only the owner can delete a user (tick the box next to Delete)." />
           <CardBody>
             <ActionForm action={addUser} className="grid gap-3" resetOnSuccess>
               <Field label="Name" htmlFor="n"><Input id="n" name="name" required /></Field>
@@ -68,7 +74,6 @@ export default async function Users() {
                   {roles.map((r) => <Td key={r.key}><input type="checkbox" name={`${r.key}|${p}`} defaultChecked={r.permissions.includes(p)} disabled={r.key === "owner"} aria-label={`${r.label}: ${p}`} className="size-4" /></Td>)}
                 </tr>
               ))}
-              <tr><Td>Require 2FA</Td>{roles.map((r) => <Td key={r.key}><input type="checkbox" name={`${r.key}|__totp`} defaultChecked={r.requireTotp} aria-label={`${r.label} requires 2FA`} className="size-4" /></Td>)}</tr>
             </tbody>
           </Table>
           <div className="p-4 sm:px-5"><Submit size="sm">Save role matrix</Submit></div>

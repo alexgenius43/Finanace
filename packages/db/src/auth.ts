@@ -13,22 +13,20 @@ export const PERMISSIONS = [
 ] as const;
 
 /** Seed role matrix (editable in Users & Roles). */
-export const SEED_ROLES: { key: string; label: string; permissions: string[]; requireTotp: boolean }[] = [
-  { key: "owner", label: "Owner (Investor)", permissions: [...PERMISSIONS], requireTotp: true },
+export const SEED_ROLES: { key: string; label: string; permissions: string[] }[] = [
+  { key: "owner", label: "Owner (Investor)", permissions: [...PERMISSIONS] },
   {
     key: "md",
     label: "Managing Director",
     permissions: ["dashboard:view", "profit:view", "orders:view", "shipments:view", "pii:full", "expense:create", "import:upload", "shipments:manage", "objection:raise", "approval:request", "config:propose", "config:approve", "tranche:propose", "tranche:approve", "withdrawal:request", "stock:manage", "audit:view", "alerts:view"],
-    requireTotp: false,
   },
   {
     key: "finance_reviewer",
     label: "Finance Reviewer (CFO)",
     permissions: ["dashboard:view", "profit:view", "orders:view", "shipments:view", "import:upload", "shipments:manage", "period:close", "journal:adjust", "report:issue", "objection:resolve", "withdrawal:pay", "tranche:release", "stock:manage", "audit:view", "alerts:view", "config:propose"],
-    requireTotp: true,
   },
-  { key: "staff", label: "Staff", permissions: ["orders:view", "shipments:view"], requireTotp: false },
-  { key: "accountant", label: "Independent Accountant", permissions: ["dashboard:view", "profit:view", "orders:view", "shipments:view", "audit:view", "objection:raise", "objection:resolve"], requireTotp: false },
+  { key: "staff", label: "Staff", permissions: ["orders:view", "shipments:view"] },
+  { key: "accountant", label: "Independent Accountant", permissions: ["dashboard:view", "profit:view", "orders:view", "shipments:view", "audit:view", "objection:raise", "objection:resolve"] },
 ];
 
 export function hashPassword(pw: string): string {
@@ -41,30 +39,6 @@ export function verifyPassword(pw: string, stored: string): boolean {
   if (!s || !k) return false;
   const key = scryptSync(pw, Buffer.from(s, "base64"), 64, { N: 16384, r: 8, p: 1 });
   return timingSafeEqual(key, Buffer.from(k, "base64"));
-}
-
-// ---- TOTP (RFC 6238, SHA-1, 30s, 6 digits) ----
-const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-export function newTotpSecret(): string {
-  return [...randomBytes(20)].map((b) => B32[b % 32]).join("");
-}
-function b32decode(s: string): Buffer {
-  let bits = "";
-  for (const c of s.replace(/=+$/, "").toUpperCase()) bits += B32.indexOf(c).toString(2).padStart(5, "0");
-  const bytes = bits.match(/.{8}/g) ?? [];
-  return Buffer.from(bytes.map((b) => parseInt(b, 2)));
-}
-export function totpCode(secret: string, t = Date.now(), step = 0): string {
-  const counter = Math.floor(t / 30000) + step;
-  const buf = Buffer.alloc(8);
-  buf.writeBigUInt64BE(BigInt(counter));
-  const h = createHmac("sha1", b32decode(secret)).update(buf).digest();
-  const o = h[h.length - 1]! & 0xf;
-  const code = ((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
-  return code;
-}
-export function verifyTotp(secret: string, code: string): boolean {
-  return [-1, 0, 1].some((s) => totpCode(secret, Date.now(), s) === code.trim());
 }
 
 // ---- Sessions (server-side) ----
@@ -91,8 +65,6 @@ export interface SessionUser {
   role: string;
   partnerId?: string;
   permissions: string[];
-  totpEnabled: boolean;
-  mustEnableTotp: boolean;
   expiresAt?: Date;
 }
 
@@ -120,8 +92,6 @@ export async function resolveSession(token: string | undefined): Promise<Session
     role: u.role,
     partnerId: u.partnerId,
     permissions: [...(role?.permissions ?? []), ...(u.extraPermissions ?? [])],
-    totpEnabled: !!u.totpSecret,
-    mustEnableTotp: !!role?.requireTotp && !u.totpSecret,
   };
 }
 

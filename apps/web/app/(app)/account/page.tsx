@@ -1,5 +1,5 @@
 import { getDb, SEED_ROLES } from "@delta/db";
-import { Badge, Card, CardBody, CardHeader, Field, Input, LinkButton, Notice, PageHeader } from "@/components/ui";
+import { Card, CardBody, CardHeader, Field, Input, Notice, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
 import { requireUser } from "@/lib/session";
 import { dt } from "@/lib/utils";
@@ -31,7 +31,6 @@ export default async function Account() {
         <Card>
           <CardHeader title="Security" />
           <CardBody className="grid gap-3 text-sm">
-            <div className="flex items-center justify-between">Two-factor authentication {u.totpEnabled ? <Badge tone="positive">on</Badge> : <LinkButton href="/login/totp-setup" size="xs" variant="outline">Turn on</LinkButton>}</div>
             <div className="text-muted-foreground">Password last changed: {doc?.passwordChangedAt ? dt(doc.passwordChangedAt) : "never"}</div>
             <div>
               <div className="mb-1 font-medium">Active sessions ({sessions.length})</div>

@@ -1,6 +1,6 @@
 /**
  * One-time owner-approved reset (6 Nov 2026, option A): remove demo-generated data before importing real history.
- * Keeps users (incl. TOTP), roles, sessions, Agreement Profiles, accounts, stores, projects, couriers, ad accounts,
+ * Keeps users, roles, sessions, Agreement Profiles, accounts, stores, projects, couriers, ad accounts,
  * integrations (encrypted credentials), alert rules and the audit log. Take a mongodump first (see RUNBOOK).
  */
 import { audit, closeDb, getDb, ORG_ID, systemCtx } from "../src";
