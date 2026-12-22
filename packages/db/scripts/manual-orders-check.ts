@@ -3,7 +3,9 @@
  *   MONGODB_DB=delta_finance_check pnpm exec tsx --env-file=<path to .env> scripts/manual-orders-check.ts
  */
 import assert from "node:assert/strict";
-import { closeDb, ensureSchema, getDb, ORG_ID, systemCtx } from "../src";
+import { execFileSync } from "node:child_process";
+import { karachiDate } from "@delta/core";
+import { addManualAdSpend, closeDb, getDb, ORG_ID, overrideAdSpend, systemCtx } from "../src";
 import { linkBookedOrder, manualOrderToBooking } from "../src/services/booking";
 import { cancelManualOrder, createManualOrder, findOrCreateManualStore, listStoreNames, updateManualOrder, type ManualOrderInput } from "../src/services/manual-orders";
 
@@ -21,7 +23,7 @@ async function main() {
   assert.equal(process.env.MONGODB_DB, "delta_finance_check", "refusing to run outside the scratch database");
   const db = await getDb();
   await db.dropDatabase();
-  await ensureSchema(db);
+  execFileSync("pnpm", ["exec", "tsx", "scripts/seed.ts"], { stdio: "ignore", env: process.env }); // profile, accounts, schema
   const ctx = systemCtx("check");
   const order = (over: Partial<ManualOrderInput> = {}): ManualOrderInput => ({
     storeName: "Delta WA",
@@ -99,6 +101,32 @@ async function main() {
   await cancelManualOrder(ctx, unknown.orderId, "customer changed mind");
   doc = await db.collection("orders").findOne({ _id: unknown.orderId as never });
   assert.equal(doc?.status, "cancelled");
+
+  // manual ad spend: store required, posted to the ledger, editable, deletable, closed periods refused
+  const today = karachiDate();
+  const store = await db.collection("stores").findOne({ orgId: ORG_ID, name: "Delta WA" });
+  const adId = await addManualAdSpend(ctx, { date: today, amountMinor: 500_000, storeName: "delta wa", label: "Reel boost", note: "Instagram" });
+  let ad = await db.collection("ad_spend_daily").findOne({ _id: adId as never });
+  assert.equal(ad?.postedMinor, 500_000);
+  assert.equal(ad?.storeId, String(store?._id));
+  assert.equal(ad?.source, "manual");
+  assert.ok(await db.collection("journal_lines").findOne({ orgId: ORG_ID, storeId: String(store?._id), refId: { $regex: `^${adId}` } }), "ledger line carries the store");
+  await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 0, storeName: "Delta WA", note: "x" }), /Amount must be more than zero/, "zero spend");
+  await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 100, storeName: " ", note: "x" }), /Store name is required/, "store required");
+  await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 100, storeName: "Nowhere", note: "x" }), /^NEW_STORE/, "unknown store needs confirmation");
+  await rejects(addManualAdSpend(ctx, { date: "2026-13-40", amountMinor: 100, storeName: "Delta WA", note: "x" }), /valid date/, "bad date");
+  await overrideAdSpend(ctx, adId, { amountMinor: 300_000, note: "corrected" });
+  ad = await db.collection("ad_spend_daily").findOne({ _id: adId as never });
+  assert.equal(ad?.postedMinor, 300_000);
+  await overrideAdSpend(ctx, adId, { remove: true, note: "wrong entry" });
+  ad = await db.collection("ad_spend_daily").findOne({ _id: adId as never });
+  assert.equal(ad?.postedMinor, 0);
+  assert.ok(ad?.deletedAt);
+  await db.collection("periods").updateOne({ orgId: ORG_ID, periodId: "2026-11" }, { $set: { status: "closed" } }, { upsert: true });
+  await rejects(addManualAdSpend(ctx, { date: "2026-11-05", amountMinor: 100, storeName: "Delta WA", note: "x" }), /period .* is not open/i, "closed period add");
+  const open = await addManualAdSpend(ctx, { date: today, amountMinor: 1_000, storeName: "Delta WA", note: "y" });
+  await db.collection("ad_spend_daily").updateOne({ _id: open as never }, { $set: { date: "2026-11-05" } });
+  await rejects(overrideAdSpend(ctx, open, { amountMinor: 5, note: "z" }), /period .* is not open/i, "closed period edit");
 
   console.log("manual-orders-check: all assertions passed");
 }

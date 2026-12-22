@@ -5,7 +5,7 @@ import { ActionForm, Submit } from "@/components/action-form";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { pkr } from "@/lib/utils";
-import { assign, deleteSpend, editSpend, payCard } from "./actions";
+import { addSpend, assign, deleteSpend, editSpend, payCard } from "./actions";
 
 export const metadata = { title: "Ads" };
 
@@ -107,7 +107,24 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
 
       {canEdit ? (
         <Card className="mt-4">
-          <CardHeader title="Daily spend rows" description="Edit or delete a day's spend. The ledger is never edited in place: the old posting is reversed and the new amount posted (in the current month if that month is closed). Edited rows are kept as you set them; Meta sync won't overwrite them. Every change is in the audit log." />
+          <CardHeader title="Add ad spend by hand" description="For spend that is not synced from Meta (WhatsApp / social campaigns, boosts, agencies). A store is required." />
+          <CardBody>
+            <ActionForm action={addSpend} className="grid gap-3 sm:grid-cols-3" resetOnSuccess>
+              <Field label="Date" htmlFor="as-date"><Input id="as-date" name="date" type="date" defaultValue={today} required /></Field>
+              <Field label="Amount (PKR)" htmlFor="as-amount"><Input id="as-amount" name="amount" inputMode="decimal" required /></Field>
+              <Field label="Store (type the name)" htmlFor="as-store"><Input id="as-store" name="storeName" list="as-stores" required /><datalist id="as-stores">{stores.map((s) => <option key={String(s._id)} value={s.name} />)}</datalist></Field>
+              <Field label="Label (optional)" htmlFor="as-label"><Input id="as-label" name="label" placeholder="Reel boost" /></Field>
+              <Field label="Note" htmlFor="as-note"><Input id="as-note" name="note" required /></Field>
+              <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="confirmNewStore" className="size-4" /> Create this store if it is new</label>
+              <div className="sm:col-span-3"><Submit>Add spend</Submit></div>
+            </ActionForm>
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {canEdit ? (
+        <Card className="mt-4">
+          <CardHeader title="Daily spend rows" description="Edit or delete a day's spend. The ledger is never edited in place: the old posting is reversed and the new amount posted (not possible once that month is closed). Edited rows are kept as you set them; Meta sync won't overwrite them. Every change is in the audit log." />
           <Table>
             <thead><tr><Th>Date</Th><Th>Campaign</Th><Th>Store</Th><Th align="right">Spend</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
             <tbody>
@@ -117,7 +134,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
                 return (
                   <tr key={id}>
                     <Td className="whitespace-nowrap">{r.date}</Td>
-                    <Td>{r.campaignName}{r.manualOverride ? <div className="text-xs text-muted-foreground">Edited by {r.manualOverride.byName}{meta != null ? ` · Meta: ${pkr(meta)}` : ""}</div> : null}</Td>
+                    <Td>{r.campaignName}{r.source === "manual" ? <div className="text-xs text-muted-foreground">Added by hand{r.note ? ` · ${r.note}` : ""}</div> : null}{r.manualOverride ? <div className="text-xs text-muted-foreground">Edited by {r.manualOverride.byName}{meta != null ? ` · Meta: ${pkr(meta)}` : ""}</div> : null}</Td>
                     <Td>{r.storeId ? storeName.get(r.storeId) : "—"}</Td>
                     <Td align="right">{pkr(r.spendMinor)}</Td>
                     <Td>

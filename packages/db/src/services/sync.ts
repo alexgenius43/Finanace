@@ -8,6 +8,7 @@ import { audit, BusinessError, newId, requirePerm, systemCtx, type Ctx } from ".
 import { post, reverseEntry } from "../journal";
 import { addCnsByPaste, applyTracking, recordSettlement, runMatching, shipmentsToPoll, upsertShipment, type ShipmentDoc } from "./couriers";
 import { getCurrentProfile, getProfileFor } from "./profile";
+import { findOrCreateManualStore } from "./manual-orders";
 
 export interface IntegrationDoc {
   _id: string;
@@ -370,6 +371,29 @@ async function syncMeta(i: IntegrationDoc, range?: { from: string; to: string })
  * Owner correction of one day's ad spend. The ledger stays append-only: postAdRow reverses the previous posting
  * and posts the new amount (into the current period if the row's period is closed). Delete = amount 0, hidden from lists.
  */
+/** Manual money changes are refused in a period that is closing, closed or final (never silently re-dated). */
+async function assertPeriodOpen(orgId: string, date: string) {
+  const p = await (await getDb()).collection("periods").findOne({ orgId, periodId: date.slice(0, 7) });
+  if (p && p.status !== "open") throw new BusinessError(`Period ${date.slice(0, 7)} is not open (${p.status}); spend for that month can no longer be changed`);
+}
+
+/** Ad spend typed in by hand (not from Meta). A store is required; the day is posted to the ledger like a synced row. */
+export async function addManualAdSpend(ctx: Ctx, input: { date: string; amountMinor: number; storeName: string; confirmNewStore?: boolean; label?: string; note: string }): Promise<string> {
+  requirePerm(ctx, "journal:adjust");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(new Date(`${input.date}T00:00:00Z`).getTime()) || new Date(`${input.date}T00:00:00Z`).toISOString().slice(0, 10) !== input.date) throw new BusinessError("Enter a valid date");
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new BusinessError("Amount must be more than zero");
+  if (!input.note.trim()) throw new BusinessError("Add a note (what was this spend for?)");
+  const { storeId } = await findOrCreateManualStore(ctx, input.storeName, { confirmNew: input.confirmNewStore });
+  await assertPeriodOpen(ctx.orgId, input.date);
+  const db = await getDb();
+  const id = newId();
+  const row = { _id: id as never, orgId: ctx.orgId, adAccountId: "manual", date: input.date, campaignId: `manual:${id}`, campaignName: input.label?.trim() || "Manual spend", spendMinor: input.amountMinor, impressions: 0, clicks: 0, purchases: 0, revenueMinor: 0, allocation: "division", storeId, source: "manual", note: input.note.trim(), createdAt: new Date(), createdBy: ctx.userId, updatedAt: new Date() };
+  await db.collection("ad_spend_daily").insertOne(row);
+  await postAdRow(ctx.orgId, row as never);
+  await audit(ctx, "ads.add_spend", "ad_spend", id, null, { date: input.date, amountMinor: input.amountMinor, storeId });
+  return id;
+}
+
 export async function overrideAdSpend(ctx: Ctx, rowId: string, input: { amountMinor?: number; remove?: boolean; note: string }) {
   requirePerm(ctx, "journal:adjust");
   const note = input.note.trim();
@@ -382,6 +406,7 @@ export async function overrideAdSpend(ctx: Ctx, rowId: string, input: { amountMi
   const row = await col.findOne({ _id: rowId as never, orgId: ctx.orgId });
   if (!row) throw new BusinessError("Ad spend row not found");
   if (row.deletedAt) throw new BusinessError("This row was already deleted");
+  await assertPeriodOpen(ctx.orgId, row.date);
   const meta = row.manualOverride?.meta ?? { spendMinor: row.spendMinor, revenueMinor: row.revenueMinor, purchases: row.purchases };
   const set: Record<string, unknown> = {
     spendMinor: amount,
