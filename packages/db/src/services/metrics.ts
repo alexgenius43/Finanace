@@ -123,7 +123,7 @@ export async function dashboard(orgId: string, f: DashFilters) {
     sales: { grossMinor: fn.deliveredValue, netMinor: netSales, orders: ordersCount, shipments: fn.booked, aovMinor: safeDiv(fn.deliveredValue, fn.delivered) },
     funnel: { booked: fn.booked, inTransit: fn.inTransit, delivered: fn.delivered, rto: fn.rto, deliveryRate: ratio(fn.delivered, fn.delivered + fn.rto), rtoRate: ratio(fn.rto, fn.delivered + fn.rto), avgDeliveryDays: fn.deliveryDaysN ? fn.deliveryDaysSum / fn.deliveryDaysN : null },
     cod: { ...codPos, disputedMinor: disputed?.t ?? 0 },
-    ads: { spendMinor: ads.spend, roas: ratio(ads.rev, ads.spend), mer: ratio(netSales, ads.spend), cpaDeliveredMinor: safeDiv(ads.spend, fn.delivered), cpoMinor: safeDiv(ads.spend, ordersCount), series: adSeries },
+    ads: { spendMinor: ads.spend, roas: ratio(ads.rev, ads.spend), mer: ratio(netSales, ads.spend), cpaDeliveredMinor: safeDiv(ads.spend, fn.delivered), cpoMinor: safeDiv(ads.spend, fn.booked), series: adSeries },
     margin: { contributionMinor: netSales - cogs - adsLedger - deliveryCosts },
     profitToDate: { netProfitMinor: est.result.netProfitMinor, periodId: est.result.periodId, warnings: est.result.warnings },
     cash: { bankMinor: dr(all, "bank") + dr(all, "cash"), reserveMinor: est.result.cash.reserveMinor, distributableMinor: est.result.cash.distributableMinor, reinvestmentFundMinor: crBal(all, "reinvestment_fund") },
