@@ -297,6 +297,13 @@ export async function applyTracking(ctx: Ctx, shipmentId: string, snap: Shipment
     const dedupeKey = `${sh.provider}:${sh.cn}:${e.at}:${e.providerStatus.toLowerCase()}`;
     await db.collection("shipment_events").updateOne({ orgId: ctx.orgId, dedupeKey }, { $setOnInsert: { _id: newId() as never, orgId: ctx.orgId, dedupeKey, shipmentId, cn: sh.cn, provider: sh.provider, providerStatus: e.providerStatus, normalizedStatus: n.status, eventAt: new Date(e.at), location: e.location ?? null, raw: e.raw ?? null, createdAt: new Date() } }, { upsert: true });
   }
+  // Fill details the courier reports that we are missing (a CN added empty keeps COD 0 forever otherwise). Never overwrite what is set.
+  const fill: Partial<ShipmentDoc> = {};
+  if (snap.codMinor && !sh.codAmountMinor) fill.codAmountMinor = snap.codMinor;
+  if (snap.orderRef && !sh.orderRef) fill.orderRef = snap.orderRef;
+  if (snap.consignee && !(sh.consignee?.name || sh.consignee?.phone || sh.consignee?.city)) fill.consignee = snap.consignee;
+  if (snap.charges) fill.charges = snap.charges;
+  if (Object.keys(fill).length) await col.updateOne({ _id: sh._id }, { $set: fill });
   const latest = snap.providerStatus || snap.events[snap.events.length - 1]?.providerStatus || "";
   if (!latest) return;
   const n = normalizeStatus(profile, sh.provider, latest);
