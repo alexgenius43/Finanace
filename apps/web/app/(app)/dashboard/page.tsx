@@ -118,6 +118,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Stat label="Disputed lines" value={pkr(d.cod.disputedMinor)} href="/cod?view=exceptions" tone={d.cod.disputedMinor ? "negative" : undefined} definition="COD value on settlement lines flagged for review (unknown CN, already settled, not delivered, amount differs)." />
         <Stat label="Ad spend" value={pkr(d.ads.spendMinor)} href={`/ads?${range}`} definition={D.ad_spend} />
         <Stat label="MER" value={d.ads.mer == null ? "—" : `${d.ads.mer.toFixed(2)}×`} sub={`ROAS (Meta) ${d.ads.roas == null ? "—" : d.ads.roas.toFixed(2) + "×"}`} definition={`${D.mer} ${D.roas}`} />
+        <Stat label="CPO (cost per order)" value={pkr(d.ads.cpoMinor)} sub={`${pkr(d.ads.spendMinor)} ÷ ${d.sales.orders.toLocaleString()} orders${sp.store ? "" : " · all stores"}`} definition={D.cpo} />
         <Stat label="CPA (delivered)" value={pkr(d.ads.cpaDeliveredMinor)} definition={D.cpa_delivered} />
         <Stat label="Contribution margin" value={pkr(d.margin.contributionMinor)} tone={d.margin.contributionMinor < 0 ? "negative" : "positive"} href={`/journal?${range}`} definition={D.contribution_margin} />
       </section>

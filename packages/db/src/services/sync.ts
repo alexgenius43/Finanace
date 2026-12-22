@@ -452,9 +452,9 @@ export async function reassignAdSpend(ctx: Ctx, rowId: string, input: { storeNam
 
 export async function overrideAdSpend(ctx: Ctx, rowId: string, input: { amountMinor?: number; remove?: boolean; note: string }) {
   requirePerm(ctx, "journal:adjust");
-  const note = input.note.trim();
-  if (!note) throw new BusinessError("Give a reason for the change");
   const remove = !!input.remove;
+  const note = input.note.trim() || (remove ? "Deleted" : "");
+  if (!note) throw new BusinessError("Give a reason for the change");
   const amount = remove ? 0 : input.amountMinor;
   if (amount == null || !Number.isSafeInteger(amount) || amount < 0) throw new BusinessError("Amount must be zero or more");
   const db = await getDb();

@@ -128,11 +128,14 @@ async function main() {
   await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 100, storeName: "Delta WA", adAccountId: "nope", note: "x" }), /Ad account not found/, "unknown account");
   const mv = await addManualAdSpend(ctx, { date: today, amountMinor: 200_000, storeName: "Delta WA", adAccountId: acc2, note: "m" });
   assert.equal((await db.collection("ad_spend_daily").findOne({ _id: mv as never }))?.adAccountId, acc2);
+  await rejects(overrideAdSpend(ctx, mv, { amountMinor: 5, note: "" }), /reason/i, "edit still needs a reason");
   await reassignAdSpend(ctx, mv, { storeName: "adacct store", confirmNewStore: true, adAccountId: "adacct-main", note: "moved" });
   const mvd = await db.collection("ad_spend_daily").findOne({ _id: mv as never });
   assert.equal(mvd?.adAccountId, "adacct-main");
   assert.notEqual(mvd?.storeId, String(store?._id));
   assert.equal(mvd?.postedMinor, 200_000);
+  await overrideAdSpend(ctx, mv, { remove: true, note: "" });
+  assert.equal((await db.collection("ad_spend_daily").findOne({ _id: mv as never }))?.postedMinor, 0, "delete without a reason");
   await db.collection("periods").updateOne({ orgId: ORG_ID, periodId: "2026-11" }, { $set: { status: "closed" } }, { upsert: true });
   await rejects(addManualAdSpend(ctx, { date: "2026-11-05", amountMinor: 100, storeName: "Delta WA", note: "x" }), /period .* is not open/i, "closed period add");
   const open = await addManualAdSpend(ctx, { date: today, amountMinor: 1_000, storeName: "Delta WA", note: "y" });

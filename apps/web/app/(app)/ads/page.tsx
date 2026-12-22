@@ -5,6 +5,7 @@ import { ActionForm, Submit } from "@/components/action-form";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { pkr } from "@/lib/utils";
+import { BulkBar, RowBox, SelectAll } from "./bulk-delete";
 import { addAccount, addSpend, assign, deleteSpend, editSpend, moveSpend, payCard } from "./actions";
 
 export const metadata = { title: "Ads" };
@@ -146,14 +147,16 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
       {canEdit ? (
         <Card className="mt-4">
           <CardHeader title="Daily spend rows" description="Edit or delete a day's spend. The ledger is never edited in place: the old posting is reversed and the new amount posted (not possible once that month is closed). Edited rows are kept as you set them; Meta sync won't overwrite them. Every change is in the audit log." />
+          <BulkBar />
           <Table>
-            <thead><tr><Th>Date</Th><Th>Campaign</Th><Th>Ad account</Th><Th>Store / Channel</Th><Th align="right">Spend</Th><Th>Move</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
+            <thead><tr><Th><SelectAll /></Th><Th>Date</Th><Th>Campaign</Th><Th>Ad account</Th><Th>Store / Channel</Th><Th align="right">Spend</Th><Th>Move</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
             <tbody>
               {dailyRows.map((r) => {
                 const id = String(r._id);
                 const meta = r.manualOverride?.meta?.spendMinor;
                 return (
                   <tr key={id}>
+                    <Td><RowBox id={id} label={`${r.campaignName} on ${r.date}`} /></Td>
                     <Td className="whitespace-nowrap">{r.date}</Td>
                     <Td>{r.campaignName}{r.source === "manual" ? <div className="text-xs text-muted-foreground">Added by hand{r.note ? ` · ${r.note}` : ""}</div> : null}{r.manualOverride ? <div className="text-xs text-muted-foreground">Edited by {r.manualOverride.byName}{meta != null ? ` · Meta: ${pkr(meta)}` : ""}</div> : null}</Td>
                     <Td>{accountName.get(r.adAccountId) ?? r.adAccountId}</Td>
@@ -180,7 +183,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
                     <Td>
                       <ActionForm action={deleteSpend} confirm={`Delete ${r.campaignName} spend on ${r.date}? The ledger posting will be reversed.`} className="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="id" value={id} />
-                        <Input name="note" placeholder="Reason" aria-label="Reason for deleting" className="h-8 w-32 text-[13px]" required />
+                        <Input name="note" placeholder="Reason (optional)" aria-label="Reason for deleting" className="h-8 w-32 text-[13px]" />
                         <Submit size="xs" variant="ghost" className="text-negative">Delete</Submit>
                       </ActionForm>
                     </Td>

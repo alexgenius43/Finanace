@@ -15,6 +15,7 @@ export const METRIC_DEFINITIONS = {
   ad_spend: "Daily ad spend allocated to the division (unallocated campaigns excluded).",
   roas: "Platform-attributed revenue ÷ ad spend. Informational only — Meta's attribution.",
   mer: "Net sales ÷ ad spend (marketing efficiency ratio).",
+  cpo: "Cost per order: ad spend logged in the range (for the selected store, if one is chosen) ÷ total orders placed in the range.",
   cpa_delivered: "Ad spend ÷ delivered shipments.",
   contribution_margin: "Net sales − COGS − ads − delivery, return and payment fees.",
   net_profit_to_date: "Engine estimate on ledger data so far. Not final until the period closes and finalizes.",

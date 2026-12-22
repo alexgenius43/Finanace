@@ -33,6 +33,25 @@ export async function deleteSpend(_: ActionState, fd: FormData) {
   }, ["/ads", "/dashboard"]);
 }
 
+export async function deleteSpendBulk(_: ActionState, fd: FormData) {
+  return act("journal:adjust", async (ctx) => {
+    const ids = [...new Set(fd.getAll("ids").map(String).filter(Boolean))];
+    if (!ids.length) throw new BusinessError("Tick at least one row");
+    let done = 0;
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        await overrideAdSpend(ctx, id, { remove: true, note: str(fd, "note") });
+        done++;
+      } catch (e) {
+        failed.push((e as Error).message);
+      }
+    }
+    if (!done) throw new BusinessError(`Nothing deleted. ${failed[0]}`);
+    return `${done} row${done === 1 ? "" : "s"} deleted; ledger reversed${failed.length ? `. ${failed.length} skipped: ${[...new Set(failed)].join("; ")}` : ""}`;
+  }, ["/ads", "/dashboard"]);
+}
+
 export async function addSpend(_: ActionState, fd: FormData) {
   return act("journal:adjust", async (ctx) => {
     try {
