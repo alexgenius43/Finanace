@@ -6,7 +6,7 @@ import {
 import { getDb } from "../client";
 import { audit, BusinessError, newId, requirePerm, systemCtx, type Ctx } from "../context";
 import { post, reverseEntry } from "../journal";
-import { applyTracking, recordSettlement, runMatching, shipmentsToPoll, upsertShipment, type ShipmentDoc } from "./couriers";
+import { addCnsByPaste, applyTracking, recordSettlement, runMatching, shipmentsToPoll, upsertShipment, type ShipmentDoc } from "./couriers";
 import { getCurrentProfile, getProfileFor } from "./profile";
 
 export interface IntegrationDoc {
@@ -241,6 +241,41 @@ export async function liveCourierAdapter(orgId: string, courierId: string) {
   if (i.mode !== "live" || !i.credentialsEnc) throw new BusinessError(`${i.label} is not in Live mode with credentials saved (Integrations page)`);
   if (!i.enabled) throw new BusinessError(`${i.label} integration is disabled`);
   return courierAdapter(i.provider as "trax", "live", creds(i));
+}
+
+/**
+ * Add CNs the user pasted. With a live courier each CN is looked up first: unknown CNs are rejected (typos, or the wrong
+ * courier selected) and known ones are stored with their real status, COD and consignee instead of an empty "booked" row.
+ * Without live credentials (mock mode) the CNs are stored as-is and picked up by the next poll.
+ */
+export async function addCnsVerified(ctx: Ctx, courierId: string, text: string) {
+  requirePerm(ctx, "shipments:manage");
+  const cns = [...new Set(text.split(/[\s,;]+/).map((x) => x.trim()).filter((x) => /^[A-Za-z0-9-]{6,30}$/.test(x)))];
+  if (!cns.length) throw new BusinessError("No valid CN numbers found");
+  let a;
+  try {
+    a = await liveCourierAdapter(ctx.orgId, courierId);
+  } catch {
+    return { added: await addCnsByPaste(ctx, courierId, text), rejected: [] as string[], verified: false };
+  }
+  const added: string[] = [];
+  const rejected: string[] = [];
+  for (const cn of cns) {
+    try {
+      const [snap] = a.fetchTrackingBatch ? await a.fetchTrackingBatch([cn]) : [await a.fetchTracking(cn)];
+      if (!snap) {
+        rejected.push(`${cn} (not found at this courier)`);
+        continue;
+      }
+      await upsertShipment(ctx, courierId, snap, "paste");
+      added.push(cn);
+    } catch (e) {
+      rejected.push(`${cn} (${(e as Error).message.slice(0, 80)})`);
+    }
+  }
+  if (added.length) await runMatching(ctx);
+  await audit(ctx, "shipments.paste", "courier", courierId, null, { added: added.length, rejected: rejected.length });
+  return { added: added.length, rejected, verified: true };
 }
 
 export async function tcsSettlementByInvoice(ctx: Ctx, integrationId: string, invoiceNo: string) {

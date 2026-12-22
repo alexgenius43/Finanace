@@ -1,17 +1,29 @@
 "use server";
 
-import { addCnsByPaste, cancelShipments, linkShipment, runMatching, stageCsvImport, unlinkShipment, upsertShipment } from "@delta/db";
+import { addCnsVerified, cancelShipments, linkShipment, runMatching, stageCsvImport, unlinkShipment, upsertShipment } from "@delta/db";
 import { parsePKR } from "@delta/core";
 import { redirect } from "next/navigation";
 import { act, str, type ActionState } from "@/lib/action";
 
 export async function pasteCns(_: ActionState, fd: FormData) {
-  return act("shipments:manage", async (ctx) => `${await addCnsByPaste(ctx, str(fd, "courierId"), str(fd, "cns"))} CNs added and queued for tracking`, ["/shipments"]);
+  return act("shipments:manage", async (ctx) => {
+    const r = await addCnsVerified(ctx, str(fd, "courierId"), str(fd, "cns"));
+    if (!r.added && r.rejected.length) throw new Error(`Nothing added. Not accepted: ${r.rejected.join("; ")}`);
+    const rej = r.rejected.length ? `. Not accepted: ${r.rejected.join("; ")}` : "";
+    return `${r.added} CN${r.added === 1 ? "" : "s"} added${r.verified ? " with live status from the courier" : " and queued for tracking"}${rej}`;
+  }, ["/shipments"]);
 }
 
 export async function addOne(_: ActionState, fd: FormData) {
   return act("shipments:manage", async (ctx) => {
-    await upsertShipment(ctx, str(fd, "courierId"), { cn: str(fd, "cn"), orderRef: str(fd, "orderRef") || null, codMinor: str(fd, "cod") ? parsePKR(str(fd, "cod")) : undefined, providerStatus: "", events: [] }, "manual");
+    const courierId = str(fd, "courierId");
+    const cn = str(fd, "cn");
+    const r = await addCnsVerified(ctx, courierId, cn);
+    if (!r.added) throw new Error(`Not added: ${r.rejected.join("; ") || "invalid CN"}`);
+    const orderRef = str(fd, "orderRef");
+    const cod = str(fd, "cod");
+    // An order ref or COD typed by hand overrides what the courier reported.
+    if (orderRef || cod) await upsertShipment(ctx, courierId, { cn, orderRef: orderRef || null, codMinor: cod ? parsePKR(cod) : undefined, providerStatus: "", events: [] }, "manual");
     await runMatching(ctx);
     return "Shipment added";
   }, ["/shipments"]);
