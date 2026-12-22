@@ -3,7 +3,7 @@ import { TraxAdapter, TRAX_PRODUCT_TYPES, TRAX_SHIPPING_MODES, type TraxCity, ty
 import { getDb } from "../client";
 import { audit, BusinessError, newId, requirePerm, type Ctx } from "../context";
 import { liveCourierAdapter } from "./sync";
-import { upsertShipment } from "./couriers";
+import { linkShipment, upsertShipment } from "./couriers";
 
 /** Booking from the app (phase 2). Trax/Sonic only for now; every call goes through the adapter and is audited. */
 export const TRAX_COURIER_ID = "courier-trax";
@@ -220,4 +220,68 @@ export async function recentBookings(ctx: Ctx, limit = 30) {
 export async function airWaybill(ctx: Ctx, cn: string, type: 0 | 1 = 1) {
   requirePerm(ctx, "shipments:view");
   return (await trax(ctx)).fetchAirWaybill(cn, type);
+}
+
+// ---------------- Booking from a manual order ----------------
+
+export interface ManualBookingExtra {
+  productTypeId: number;
+  shippingModeId: number;
+  pickupAddressId: number;
+  weightKg: number;
+  email?: string;
+  instructions?: string;
+  openShipment?: boolean;
+}
+
+type OrderLike = { name: string; customer: { name: string; phone: string; address: string; city: string }; lineItems: { title: string; quantity: number }[]; totalMinor: number };
+
+/** Order → the booking input Sonic needs. The order number is the Sonic order id (its per-shipper uniqueness stops double booking). */
+export function manualOrderToBooking(order: OrderLike, extra: ManualBookingExtra): BookingInput {
+  const description = order.lineItems.map((li) => `${li.title} x${li.quantity}`).join(", ").slice(0, 190) || "Parcel";
+  return {
+    orderRef: order.name,
+    name: order.customer.name,
+    phone: order.customer.phone,
+    email: extra.email,
+    address: order.customer.address,
+    city: order.customer.city,
+    codRupees: order.totalMinor / 100,
+    description,
+    quantity: order.lineItems.reduce((t, li) => t + li.quantity, 0) || 1,
+    weightKg: extra.weightKg,
+    productTypeId: extra.productTypeId,
+    shippingModeId: extra.shippingModeId,
+    pickupAddressId: extra.pickupAddressId,
+    instructions: extra.instructions,
+    openShipment: extra.openShipment,
+  };
+}
+
+/** Attach the booked shipment to its order (exact COGS from Stock) and remember it on the order. */
+export async function linkBookedOrder(ctx: Ctx, orderId: string, cn: string) {
+  const db = await getDb();
+  const sh = await db.collection("shipments").findOne({ orgId: ctx.orgId, courierId: TRAX_COURIER_ID, cn });
+  if (!sh) throw new BusinessError(`Shipment not found for CN ${cn}`);
+  await linkShipment(ctx, String(sh._id), orderId, "app_booking", 1, true);
+  await db.collection("orders").updateOne({ _id: orderId as never, orgId: ctx.orgId }, { $set: { shipmentId: String(sh._id), updatedAt: new Date() } });
+}
+
+export async function bookManualOrder(ctx: Ctx, orderId: string, extra: ManualBookingExtra): Promise<BookOutcome & { linked?: boolean }> {
+  requirePerm(ctx, "shipments:manage");
+  const db = await getDb();
+  const order = await db.collection("orders").findOne({ _id: orderId as never, orgId: ctx.orgId, source: "manual" });
+  if (!order) throw new BusinessError("Manual order not found");
+  if (order.status === "cancelled") throw new BusinessError("This order is cancelled");
+  if (order.shipmentId) throw new BusinessError("This order is already booked");
+  const outcome = await bookOne(ctx, manualOrderToBooking(order as never, extra));
+  if (!outcome.ok || !outcome.cn) return outcome;
+  // Sonic has the parcel; a linking problem must never look like a failed booking.
+  try {
+    await linkBookedOrder(ctx, orderId, outcome.cn);
+    return { ...outcome, linked: true };
+  } catch (e) {
+    console.error("[booking] booked but could not link order", orderId, outcome.cn, e);
+    return { ...outcome, linked: false };
+  }
 }

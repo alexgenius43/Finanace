@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { closeDb, ensureSchema, getDb, ORG_ID, systemCtx } from "../src";
+import { linkBookedOrder, manualOrderToBooking } from "../src/services/booking";
 import { cancelManualOrder, createManualOrder, findOrCreateManualStore, listStoreNames, updateManualOrder, type ManualOrderInput } from "../src/services/manual-orders";
 
 const rejects = async (p: Promise<unknown>, re: RegExp, label: string) => {
@@ -69,6 +70,29 @@ async function main() {
   await db.collection("orders").updateOne({ _id: known.orderId as never }, { $set: { shipmentId: "ship-1" } });
   await rejects(updateManualOrder(ctx, known.orderId, order()), /Already booked/, "edit after booking");
   await rejects(cancelManualOrder(ctx, known.orderId, "x"), /Already booked/, "cancel after booking");
+
+  // booking: order → Trax input, and auto-link after the shipment exists
+  const bookable = await createManualOrder(ctx, order({ items: [{ sku: "SHAWL-BLK", title: "Black shawl", quantity: 2, priceMinor: 150_000 }, { title: "Box", quantity: 1, priceMinor: 20_000 }] }));
+  const bdoc = await db.collection("orders").findOne({ _id: bookable.orderId as never });
+  const extra = { productTypeId: 1, shippingModeId: 1, pickupAddressId: 3012, weightKg: 0.5 };
+  const bi = manualOrderToBooking(bdoc as never, extra);
+  assert.equal(bi.orderRef, bookable.name);
+  assert.equal(bi.codRupees, 3200);
+  assert.equal(bi.quantity, 3);
+  assert.match(bi.description, /Black shawl x2/);
+  assert.equal(bi.name, "Ayesha");
+  assert.equal(bi.city, "Karachi");
+  await db.collection("shipments").insertOne({ _id: "ship-b" as never, orgId: ORG_ID, courierId: "courier-trax", provider: "trax", cn: "25000000000001", orderRef: bookable.name, orderId: null, storeId: null, codAmountMinor: 320_000, normalizedStatus: "booked", settlementId: null, bookedAt: new Date(), bookedDate: "2026-12-22" });
+  await linkBookedOrder(ctx, bookable.orderId, "25000000000001");
+  const sdoc = await db.collection("shipments").findOne({ _id: "ship-b" as never });
+  assert.equal(sdoc?.orderId, bookable.orderId);
+  assert.equal(sdoc?.cogsMinor, undefined, "an item without a Stock cost keeps COGS estimated");
+  assert.equal((await db.collection("orders").findOne({ _id: bookable.orderId as never }))?.shipmentId, "ship-b");
+  const exactOrder = await createManualOrder(ctx, order());
+  await db.collection("shipments").insertOne({ _id: "ship-c" as never, orgId: ORG_ID, courierId: "courier-trax", provider: "trax", cn: "25000000000002", orderRef: exactOrder.name, orderId: null, storeId: null, codAmountMinor: 300_000, normalizedStatus: "booked", settlementId: null, bookedAt: new Date(), bookedDate: "2026-12-22" });
+  await linkBookedOrder(ctx, exactOrder.orderId, "25000000000002");
+  assert.equal((await db.collection("shipments").findOne({ _id: "ship-c" as never }))?.cogsMinor, 100_000, "exact COGS = 2 x 50,000 from Stock");
+  await rejects(linkBookedOrder(ctx, exactOrder.orderId, "25999999999999"), /Shipment not found/, "unknown CN");
 
   // cancel needs a reason and sticks
   await rejects(cancelManualOrder(ctx, unknown.orderId, " "), /reason/i, "cancel needs a reason");

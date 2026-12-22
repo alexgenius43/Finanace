@@ -1,6 +1,6 @@
 "use server";
 
-import { BusinessError, cancelManualOrder, createManualOrder, updateManualOrder, type ManualOrderInput } from "@delta/db";
+import { BusinessError, bookManualOrder, cancelManualOrder, createManualOrder, updateManualOrder, type ManualOrderInput } from "@delta/db";
 import { parsePKR } from "@delta/core";
 import { redirect } from "next/navigation";
 import { act, str, type ActionState } from "@/lib/action";
@@ -58,4 +58,25 @@ export async function cancelOrder(_: ActionState, fd: FormData): Promise<ActionS
     await cancelManualOrder(ctx, str(fd, "id"), str(fd, "reason"));
     return "Order cancelled";
   }, ["/orders", `/orders/${str(fd, "id")}`]);
+}
+
+export async function bookOrder(_: ActionState, fd: FormData): Promise<ActionState> {
+  const id = str(fd, "id");
+  let target = "";
+  const r = await act("shipments:manage", async (ctx) => {
+    const out = await bookManualOrder(ctx, id, {
+      productTypeId: Number(str(fd, "productTypeId")),
+      shippingModeId: Number(str(fd, "shippingModeId")),
+      pickupAddressId: Number(str(fd, "pickupAddressId")),
+      weightKg: Number(str(fd, "weight")),
+      email: str(fd, "email") || undefined,
+      instructions: str(fd, "instructions") || undefined,
+      openShipment: fd.get("openShipment") === "on",
+    });
+    if (!out.ok) throw new Error(out.error);
+    target = str(fd, "after") === "print" ? `/api/shipments/${out.cn}/label` : `/orders/${id}`;
+    return out.linked === false ? `Booked — CN ${out.cn}. The order could not be linked automatically; link it from Shipments.` : `Booked — CN ${out.cn}`;
+  }, ["/orders", `/orders/${id}`, "/shipments"]);
+  if (r?.ok && target) redirect(target);
+  return r;
 }

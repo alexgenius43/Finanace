@@ -31,7 +31,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
       <PageHeader
         title={`Order ${o.name}`}
         description={`${store?.name ?? o.storeId} · ${day(o.createdAt)}`}
-        actions={editable ? <LinkButton href={`/orders/${id}/book`} size="sm">Book Trax &amp; print label</LinkButton> : undefined}
+        actions={editable ? <LinkButton href={`/orders/${id}/book`} size="sm">Book Trax &amp; print label</LinkButton> : ship ? <LinkButton href={`/api/shipments/${ship.cn}/label`} size="sm" variant="outline">Print label</LinkButton> : undefined}
       />
       {o.status === "cancelled" ? <Notice tone="warning">Cancelled{o.cancelReason ? `: ${o.cancelReason}` : ""}</Notice> : null}
       <Card className="mt-4">
