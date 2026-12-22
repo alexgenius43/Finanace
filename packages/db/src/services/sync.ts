@@ -178,12 +178,19 @@ async function syncCourier(i: IntegrationDoc, range?: { from: string; to: string
   }
   // 3. Settlements by API where documented (Leopards getShippingCharges, Sonic /payments).
   let settlements = 0;
+  let settlementError: string | undefined;
   if (i.mode === "live" && (a instanceof LeopardsAdapter || a instanceof TraxAdapter)) {
     const unsettled = await db.collection<ShipmentDoc>("shipments").find({ orgId: i.orgId, courierId: i.refId, settlementId: null, normalizedStatus: { $in: ["delivered", "returned_to_origin"] } }).limit(500).toArray();
-    settlements = await recordApiSettlements(ctx, i, a, unsettled);
+    try {
+      settlements = await recordApiSettlements(ctx, i, a, unsettled);
+    } catch (e) {
+      // Tracking was already saved above; a failing payments endpoint must not fail (and retry) the whole sync.
+      settlementError = (e as Error).message.slice(0, 200);
+      console.error("[settlements]", i.provider, settlementError);
+    }
   }
   if (intake) await runMatching(ctx);
-  return { intake, polled: open.length, settlements };
+  return { intake, polled: open.length, settlements, ...(settlementError ? { settlementError } : {}) };
 }
 
 

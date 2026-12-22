@@ -216,12 +216,18 @@ export class TraxAdapter implements CourierAdapter {
     return r.current_payment_status ?? null;
   }
 
-  /** GET /payments?tracking_number[]=… — payment id/date/method per CN. */
+  /**
+   * GET /shipment/payments?tracking_number=… per CN. (The documented multi-CN GET /payments answers 405 on the live
+   * server, so the single-CN endpoint is used.) Returned in the same shape the settlement grouping expects.
+   */
   async fetchPayments(cns: string[]) {
-    const q = new URLSearchParams();
-    for (const cn of cns) q.append("tracking_number[]", cn);
-    const r = await this.breaker.run(() => httpJson<{ status: number; payments?: Record<string, { payment_status: string; payment_date: string; payment_method: string; payment_type: string; payment_id: number }[]> }>(`${this.base}/payments?${q}`, { headers: { authorization: this.c.apiKey.trim() }, retries: 1 }));
-    return r.payments ?? {};
+    const out: Record<string, { payment_status: string; payment_date: string; payment_method: string; payment_type: string; payment_id: number; amount?: number }[]> = {};
+    for (const cn of cns) {
+      const r = await this.get<{ status: number; current_payment_status?: string; payments?: { id: number; datetime: string; type?: number; amount?: number | string }[] }>("/shipment/payments", { tracking_number: cn });
+      if (r.status !== 0 || !r.payments?.length) continue;
+      out[cn] = r.payments.map((p) => ({ payment_status: r.current_payment_status ?? "", payment_date: p.datetime ?? "", payment_method: "", payment_type: "", payment_id: p.id, amount: Number(p.amount) || undefined }));
+    }
+    return out;
   }
 
   /**
@@ -247,7 +253,8 @@ export class TraxAdapter implements CourierAdapter {
    */
   async fetchSettlementsForCns(cns: string[], codByCn: Map<string, number> = new Map()): Promise<SettlementIn[]> {
     const by = new Map<string, SettlementIn>();
-    for (let i = 0; i < cns.length; i += 50) {
+    // one API call per CN: cap what a single run does; the rest is picked up by the next poll
+    for (let i = 0; i < Math.min(cns.length, 100); i += 50) {
       const payments = await this.fetchPayments(cns.slice(i, i + 50));
       for (const [cn, list] of Object.entries(payments)) {
         const p = [...list].reverse().find((x) => /processed/i.test(x.payment_status) && x.payment_id);
@@ -261,7 +268,7 @@ export class TraxAdapter implements CourierAdapter {
         const ref = `SONIC-${p.payment_id}`;
         const s = by.get(ref) ?? { reference: ref, date: (p.payment_date ?? "").slice(0, 10), lines: [], netReceivedMinor: 0 };
         const returned = /return/i.test(p.payment_type ?? "");
-        const line = { cn, codMinor: returned ? 0 : (codByCn.get(cn) ?? 0), freightMinor: charges.freightMinor, codFeeMinor: charges.codFeeMinor, returnFeeMinor: 0 };
+        const line = { cn, codMinor: returned ? 0 : (codByCn.get(cn) || rupeesToMinor(p.amount)), freightMinor: charges.freightMinor, codFeeMinor: charges.codFeeMinor, returnFeeMinor: 0 };
         s.lines.push(line);
         s.netReceivedMinor += line.codMinor - line.freightMinor - line.codFeeMinor;
         by.set(ref, s);

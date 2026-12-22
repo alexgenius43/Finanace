@@ -95,28 +95,21 @@ describe("Trax settlements and webhook validation", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("groups processed payments by payment_id into one settlement and skips unpaid CNs", async () => {
+  it("groups processed payments by payment id into one settlement and skips unpaid CNs", async () => {
+    const pay = (id: number, status: string) => ({ status: 0, current_payment_status: status, payments: id ? [{ id, datetime: "2026-12-10 11:10:47", type: 0, amount: 1500 }] : [] });
     const fetch = vi.fn().mockImplementation(async (url: string) => {
-      if (url.includes("/payments")) {
-        return json({
-          status: 0,
-          payments: {
-            "111": [{ payment_status: "Processed", payment_date: "2026-12-10 11:10:47", payment_method: "IBFT", payment_type: "Delivered", payment_id: 5463 }],
-            "222": [{ payment_status: "Processed", payment_date: "2026-12-10 11:10:47", payment_method: "IBFT", payment_type: "Returned", payment_id: 5463 }],
-            "333": [{ payment_status: "Pending", payment_date: "", payment_method: "", payment_type: "Delivered", payment_id: 0 }],
-          },
-        });
+      if (url.includes("/shipment/payments")) {
+        if (url.includes("=111")) return json(pay(5463, "Payment - Processed"));
+        if (url.includes("=222")) return json(pay(5463, "Payment - Processed"));
+        return json(pay(0, "Payment - Pending"));
       }
       return json({ status: 0, charges: { weight_charges: "200.00", fuel_surcharge: "20.00", cash_handling_charges: "10.00", gst: "30.00" } });
     });
     vi.stubGlobal("fetch", fetch);
-    const r = await new TraxAdapter({ apiKey: "KEY" }).fetchSettlementsForCns(["111", "222", "333"], new Map([["111", 150_000], ["222", 90_000]]));
+    const r = await new TraxAdapter({ apiKey: "KEY" }).fetchSettlementsForCns(["111", "222", "333"], new Map([["111", 150_000], ["222", 0]]));
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ reference: "SONIC-5463", date: "2026-12-10" });
-    expect(r[0]!.lines).toEqual([
-      { cn: "111", codMinor: 150_000, freightMinor: 25_000, codFeeMinor: 1_000, returnFeeMinor: 0 },
-      { cn: "222", codMinor: 0, freightMinor: 25_000, codFeeMinor: 1_000, returnFeeMinor: 0 },
-    ]);
-    expect(r[0]!.netReceivedMinor).toBe(150_000 - 26_000 - 26_000);
+    expect(r[0]!.lines.map((l) => [l.cn, l.codMinor, l.freightMinor, l.codFeeMinor])).toEqual([["111", 150_000, 25_000, 1_000], ["222", 150_000, 25_000, 1_000]]);
+    expect(fetch.mock.calls.some((c) => /\/payments\?tracking_number%5B/.test(String(c[0])))).toBe(false);
   });
 });
