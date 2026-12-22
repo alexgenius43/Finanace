@@ -1,0 +1,82 @@
+/**
+ * Behaviour check for manual stores/orders against a SCRATCH database (dropped at the end).
+ *   MONGODB_DB=delta_finance_check pnpm exec tsx --env-file=<path to .env> scripts/manual-orders-check.ts
+ */
+import assert from "node:assert/strict";
+import { closeDb, ensureSchema, getDb, ORG_ID, systemCtx } from "../src";
+import { cancelManualOrder, createManualOrder, findOrCreateManualStore, listStoreNames, updateManualOrder, type ManualOrderInput } from "../src/services/manual-orders";
+
+const rejects = async (p: Promise<unknown>, re: RegExp, label: string) => {
+  try {
+    await p;
+  } catch (e) {
+    assert.match((e as Error).message, re, label);
+    return;
+  }
+  assert.fail(`${label}: expected a rejection`);
+};
+
+async function main() {
+  assert.equal(process.env.MONGODB_DB, "delta_finance_check", "refusing to run outside the scratch database");
+  const db = await getDb();
+  await db.dropDatabase();
+  await ensureSchema(db);
+  const ctx = systemCtx("check");
+  const order = (over: Partial<ManualOrderInput> = {}): ManualOrderInput => ({
+    storeName: "Delta WA",
+    confirmNewStore: true,
+    customer: { name: "Ayesha", phone: "03001234567", address: "House 1, Street 2", city: "Karachi" },
+    items: [{ sku: "SHAWL-BLK", title: "Black shawl", quantity: 2, priceMinor: 150_000 }],
+    ...over,
+  });
+
+  // stores: case/space-insensitive reuse, confirmation for new names
+  const a = await findOrCreateManualStore(ctx, "Delta WA", { confirmNew: true });
+  assert.equal(a.created, true);
+  const b = await findOrCreateManualStore(ctx, "  delta   wa ");
+  assert.deepEqual([b.storeId, b.created], [a.storeId, false], "same store by another spelling");
+  await rejects(findOrCreateManualStore(ctx, "Brand New Store"), /^NEW_STORE: Brand New Store/, "new store needs confirmation");
+  await rejects(findOrCreateManualStore(ctx, "   ", { confirmNew: true }), /Store name is required/, "empty store name");
+  assert.equal((await listStoreNames(ctx)).filter((s) => s.name === "Delta WA").length, 1);
+
+  // an unknown SKU saves; a known SKU gets its cost from Stock
+  const unknown = await createManualOrder(ctx, order());
+  assert.match(unknown.name, /^DEL-0001$/);
+  let doc = await db.collection("orders").findOne({ _id: unknown.orderId as never });
+  assert.equal(doc?.lineItems[0].unitCostMinor, undefined);
+  assert.equal(doc?.totalMinor, 300_000);
+  assert.equal(doc?.source, "manual");
+  await db.collection("stock_items").insertOne({ _id: "s1" as never, orgId: ORG_ID, sku: "SHAWL-BLK", title: "Black shawl", onHand: 10, valueMinor: 500_000, avgCostMinor: 50_000 });
+  const known = await createManualOrder(ctx, order());
+  doc = await db.collection("orders").findOne({ _id: known.orderId as never });
+  assert.equal(doc?.lineItems[0].unitCostMinor, 50_000);
+
+  // 20 concurrent orders in one store never share a number
+  const many = await Promise.all(Array.from({ length: 20 }, () => createManualOrder(ctx, order())));
+  assert.equal(new Set(many.map((m) => m.name)).size, 20, "distinct order numbers");
+
+  // validation
+  await rejects(createManualOrder(ctx, order({ items: [] })), /Add at least one item/, "no items");
+  await rejects(createManualOrder(ctx, order({ items: [{ title: "x", quantity: 0, priceMinor: 100 }] })), /Quantity/, "qty 0");
+  await rejects(createManualOrder(ctx, order({ items: [{ title: "x", quantity: 1, priceMinor: -5 }] })), /Price cannot be negative/, "negative price");
+  await rejects(createManualOrder(ctx, order({ codMinor: -1 })), /COD cannot be negative/, "negative COD");
+  await rejects(createManualOrder(ctx, order({ customer: { name: "", phone: "1", address: "", city: "" } })), /Customer name/, "customer required");
+
+  // edit, COD override, then the booked lock
+  await updateManualOrder(ctx, known.orderId, order({ codMinor: 250_000 }));
+  doc = await db.collection("orders").findOne({ _id: known.orderId as never });
+  assert.equal(doc?.totalMinor, 250_000);
+  await db.collection("orders").updateOne({ _id: known.orderId as never }, { $set: { shipmentId: "ship-1" } });
+  await rejects(updateManualOrder(ctx, known.orderId, order()), /Already booked/, "edit after booking");
+  await rejects(cancelManualOrder(ctx, known.orderId, "x"), /Already booked/, "cancel after booking");
+
+  // cancel needs a reason and sticks
+  await rejects(cancelManualOrder(ctx, unknown.orderId, " "), /reason/i, "cancel needs a reason");
+  await cancelManualOrder(ctx, unknown.orderId, "customer changed mind");
+  doc = await db.collection("orders").findOne({ _id: unknown.orderId as never });
+  assert.equal(doc?.status, "cancelled");
+
+  console.log("manual-orders-check: all assertions passed");
+}
+
+main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(async () => { try { if (process.env.MONGODB_DB === "delta_finance_check") await (await getDb()).dropDatabase(); } finally { await closeDb(); } });

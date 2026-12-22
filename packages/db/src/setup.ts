@@ -54,6 +54,7 @@ export async function ensureSchema(db: Db) {
     ix("journal_lines", { orgId: 1, refType: 1, refId: 1 }),
     ix("orders", { orgId: 1, storeId: 1, externalId: 1 }, { unique: true }),
     ix("orders", { orgId: 1, name: 1 }),
+    ix("orders", { orgId: 1, storeId: 1, name: 1 }, { unique: true, partialFilterExpression: { source: "manual" } }),
     ix("shipments", { orgId: 1, courierId: 1, cn: 1 }, { unique: true }),
     ix("shipments", { orgId: 1, normalizedStatus: 1, bookedAt: -1 }),
     ix("shipments", { orgId: 1, orderId: 1 }),
