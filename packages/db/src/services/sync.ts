@@ -223,7 +223,9 @@ export async function handleCourierWebhook(integrationId: string, body: unknown,
   const process = async () => {
     const snaps = await a.handleWebhook!(body, headers);
     const ctx = systemCtx(`webhook:${i.provider}`);
-    for (const s of snaps) await upsertShipment(ctx, i.refId, s, "webhook");
+    const ids: string[] = [];
+    for (const s of snaps) ids.push(await upsertShipment(ctx, i.refId, s, "webhook"));
+    if (ids.length) await runMatching(ctx, ids);
     // Sonic's Payment Status webhook: record the payout as soon as it lands instead of waiting for the next poll.
     if (a instanceof TraxAdapter && i.mode === "live" && snaps.length) {
       const db = await getDb();

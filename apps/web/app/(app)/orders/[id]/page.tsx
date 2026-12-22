@@ -30,7 +30,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
     <>
       <PageHeader
         title={`Order ${o.name}`}
-        description={`${store?.name ?? o.storeId} · ${day(o.createdAt)}`}
+        description={`${store?.name ?? o.storeId ?? "No store"} · ${day(o.createdAt)}`}
         actions={editable ? <LinkButton href={`/orders/${id}/book`} size="sm">Book Trax &amp; print label</LinkButton> : ship ? <LinkButton href={`/api/shipments/${ship.cn}/label`} size="sm" variant="outline">Print label</LinkButton> : undefined}
       />
       {o.status === "cancelled" ? <Notice tone="warning">Cancelled{o.cancelReason ? `: ${o.cancelReason}` : ""}</Notice> : null}
@@ -46,7 +46,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         </Table>
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
           <span>Total COD <b>{pkr(o.totalMinor)}</b></span>
-          {manual ? <Badge>Manual</Badge> : null}
+          {manual ? <Badge>Manual</Badge> : o.source === "courier" ? <Badge>Created from courier shipment</Badge> : null}
           {ship ? <span>Shipment <Link className="font-mono text-primary hover:underline" href={`/shipments?q=${ship.cn}`}>{ship.cn}</Link> <StatusBadge status={ship.normalizedStatus} /></span> : <span className="text-muted-foreground">No shipment yet</span>}
         </div>
       </Card>

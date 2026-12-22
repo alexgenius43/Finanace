@@ -20,7 +20,8 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
   if (sp.from || sp.to) q.createdAt = { ...(sp.from ? { $gte: karachiStartOfDayUtc(sp.from) } : {}), ...(sp.to ? { $lt: karachiStartOfDayUtc(addDays(sp.to, 1)) } : {}) };
   if (sp.status) q.status = sp.status;
   if (sp.source === "manual") q.source = "manual";
-  if (sp.source === "shopify") q.source = { $ne: "manual" };
+  if (sp.source === "shopify") q.source = { $nin: ["manual", "courier"] };
+  if (sp.source === "courier") q.source = "courier";
   const [rows, total, stores] = await Promise.all([
     db.collection("orders").find(q).sort({ createdAt: -1 }).skip((page - 1) * PAGE).limit(PAGE).toArray(),
     db.collection("orders").countDocuments(q),
@@ -33,11 +34,11 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
   const fullPii = has(u, "pii:full");
   return (
     <>
-      <PageHeader title="Orders" description="Shopify orders and orders logged by hand (WhatsApp / social channels), across all stores and channels." actions={has(u, "shipments:manage") ? <LinkButton href="/orders/new" size="sm">New order</LinkButton> : undefined} />
+      <PageHeader title="Orders" description="Shopify orders, orders logged by hand (WhatsApp / social channels), and orders created from courier shipments that matched no order, across all stores and channels." actions={has(u, "shipments:manage") ? <LinkButton href="/orders/new" size="sm">New order</LinkButton> : undefined} />
       <FilterBar>
         <FInput name="q" label="Order # or phone" value={sp.q} placeholder="#1042" />
         <FSelect name="store" label="Store / Channel" value={sp.store} options={stores.map((s) => ({ value: String(s._id), label: s.name }))} />
-        <FSelect name="source" label="Source" value={sp.source} options={[{ value: "manual", label: "Manual (WhatsApp / social)" }, { value: "shopify", label: "Shopify" }]} />
+        <FSelect name="source" label="Source" value={sp.source} options={[{ value: "manual", label: "Manual (WhatsApp / social)" }, { value: "shopify", label: "Shopify" }, { value: "courier", label: "From courier shipment" }]} />
         <FSelect name="status" label="Status" value={sp.status} options={[{ value: "open", label: "Open" }, { value: "cancelled", label: "Cancelled" }]} />
         <FInput name="from" label="From" type="date" value={sp.from} />
         <FInput name="to" label="To" type="date" value={sp.to} />
@@ -52,9 +53,9 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
               const s = byOrder.get(String(o._id));
               return (
                 <tr key={String(o._id)} className="hover:bg-muted/40">
-                  <Td mono><Link href={`/orders/${String(o._id)}`} className="text-primary hover:underline">{o.name}</Link>{o.source === "manual" ? <> <Badge>Manual</Badge></> : null}</Td>
+                  <Td mono><Link href={`/orders/${String(o._id)}`} className="text-primary hover:underline">{o.name}</Link>{o.source === "manual" ? <> <Badge>Manual</Badge></> : o.source === "courier" ? <> <Badge>Courier</Badge></> : null}</Td>
                   <Td>{day(o.createdAt)}</Td>
-                  <Td>{storeName.get(o.storeId) ?? o.storeId}</Td>
+                  <Td>{(o.storeId && storeName.get(o.storeId)) ?? o.storeId ?? "—"}</Td>
                   <Td>{o.customer?.name ?? "—"}<div className="text-xs text-muted-foreground">{fullPii ? o.customer?.phone : maskPhone(o.customer?.phone)}</div></Td>
                   <Td>{o.customer?.city ?? "—"}</Td>
                   <Td>{o.status === "cancelled" ? <StatusBadge status="cancelled" /> : <Badge>{o.paymentMethod.toUpperCase()}</Badge>}</Td>

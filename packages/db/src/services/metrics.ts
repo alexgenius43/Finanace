@@ -24,7 +24,7 @@ export async function dashboard(orgId: string, f: DashFilters) {
     estimatePeriod(orgId, periodIdOf(karachiDate())),
     latestClosedSnapshot(orgId),
     db.collection("shipments").countDocuments({ orgId, orderId: null }),
-    db.collection("orders").countDocuments({ orgId, createdAt: { $gte: fromUtc, $lt: toUtc }, ...(f.storeId ? { storeId: f.storeId } : {}) }),
+    db.collection("orders").countDocuments({ orgId, source: { $ne: "courier" }, createdAt: { $gte: fromUtc, $lt: toUtc }, ...(f.storeId ? { storeId: f.storeId } : {}) }),
   ]);
   const sMatch: Record<string, unknown> = { orgId, bookedAt: { $gte: fromUtc, $lt: toUtc } };
   if (f.storeId) sMatch.storeId = f.storeId;
@@ -92,7 +92,7 @@ export async function dashboard(orgId: string, f: DashFilters) {
     { $match: sMatch },
     { $group: { _id: "$storeId", booked: { $sum: 1 }, delivered: { $sum: { $cond: [{ $eq: ["$normalizedStatus", "delivered"] }, 1, 0] } }, rto: { $sum: { $cond: [{ $eq: ["$normalizedStatus", "returned_to_origin"] }, 1, 0] } }, revenue: { $sum: { $cond: [{ $eq: ["$normalizedStatus", "delivered"] }, "$codAmountMinor", 0] } } } },
   ]).toArray();
-  const ordersByStoreQ = db.collection("orders").aggregate<{ _id: string; n: number }>([{ $match: { orgId, createdAt: { $gte: fromUtc, $lt: toUtc }, ...(f.storeId ? { storeId: f.storeId } : {}) } }, { $group: { _id: "$storeId", n: { $sum: 1 } } }]).toArray();
+  const ordersByStoreQ = db.collection("orders").aggregate<{ _id: string; n: number }>([{ $match: { orgId, source: { $ne: "courier" }, createdAt: { $gte: fromUtc, $lt: toUtc }, ...(f.storeId ? { storeId: f.storeId } : {}) } }, { $group: { _id: "$storeId", n: { $sum: 1 } } }]).toArray();
   const adsByStoreQ = db.collection("ad_spend_daily").aggregate<{ _id: string | null; spend: number }>([{ $match: aMatch }, { $group: { _id: "$storeId", spend: { $sum: "$spendMinor" } } }]).toArray();
 
   // Every query above is already in flight; wait for all of them together (one round trip of latency, not ten).

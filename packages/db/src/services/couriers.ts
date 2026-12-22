@@ -16,6 +16,8 @@ export interface ShipmentDoc {
   provider: string;
   cn: string;
   orderRef: string | null;
+  /** Set when someone unlinks the shipment by hand: matching then queues it instead of creating a courier order. */
+  autoOrderSuppressed?: boolean;
   orderId: string | null;
   storeId: string | null;
   /** True once a person picked the store by hand; matching to an order then never overrides it. */
@@ -364,33 +366,96 @@ export { isTerminal };
 
 // ---------------- Matching ----------------
 
+/** Orders made from a courier shipment that matched nothing. A real (Shopify / manual) order that turns up later takes over. */
+export const COURIER_ORDER_SOURCE = "courier";
+/** Below this best fuzzy score (the phone weight) a candidate is too weak to hold the shipment back from getting its own order. */
+const WEAK_CANDIDATE = 0.6;
+/** Courier-made orders younger than this are re-checked against real orders on every matching run. */
+const TAKEOVER_DAYS = 30;
+
+/**
+ * Link unmatched shipments to orders. Every shipment ends up on the Orders page: when nothing matches (and no plausible
+ * candidate is waiting in the manual queue), an order is created from the shipment itself (source "courier").
+ * Shipments that sit on such an order are re-matched against real orders, so a late Shopify order replaces it.
+ */
 export async function runMatching(ctx: Ctx, onlyIds?: string[]) {
   const db = await getDb();
   const profile = await getCurrentProfile();
-  const unmatched = await (await ship()).find({ orgId: ctx.orgId, orderId: null, ...(onlyIds ? { _id: { $in: onlyIds } } : {}) }).limit(2000).toArray();
-  if (!unmatched.length) return { matched: 0, queued: 0 };
+  const scope = onlyIds ? { _id: { $in: onlyIds } } : {};
+  const unmatched = await (await ship()).find({ orgId: ctx.orgId, orderId: null, ...scope }).limit(2000).toArray();
+  const courierOrderIds = (await db.collection("orders").distinct("_id", { orgId: ctx.orgId, source: COURIER_ORDER_SOURCE, createdAtSys: { $gte: new Date(Date.now() - TAKEOVER_DAYS * 86_400_000) } })).map(String);
+  const onCourier = courierOrderIds.length ? await (await ship()).find({ orgId: ctx.orgId, orderId: { $in: courierOrderIds }, ...scope }).limit(2000).toArray() : [];
+  const all = [...unmatched, ...onCourier];
+  if (!all.length) return { matched: 0, queued: 0, created: 0, replaced: 0 };
   const fuzzy = profile.matching.strategies.find((s) => s.type === "fuzzy");
   const window = (fuzzy && "dateWindowDays" in fuzzy ? fuzzy.dateWindowDays : 3) + 1;
-  const minDate = new Date(Math.min(...unmatched.map((s) => s.bookedAt.getTime())) - window * 86_400_000);
+  const minDate = new Date(Math.min(...all.map((s) => s.bookedAt.getTime())) - window * 86_400_000);
   const linked = new Set((await (await ship()).distinct("orderId", { orgId: ctx.orgId, orderId: { $ne: null } })) as string[]);
-  const refs = unmatched.map((s) => s.orderRef).filter(Boolean).map((r) => "#" + String(r).replace(/^#/, ""));
-  const orders = await db.collection("orders").find({ orgId: ctx.orgId, $or: [{ createdAt: { $gte: minDate } }, { name: { $in: refs } }, { trackingNumbers: { $in: unmatched.map((s) => s.cn) } }] }).toArray();
+  const refs = all.map((s) => s.orderRef).filter(Boolean).map((r) => "#" + String(r).replace(/^#/, ""));
+  const orders = await db.collection("orders").find({ orgId: ctx.orgId, source: { $ne: COURIER_ORDER_SOURCE }, $or: [{ createdAt: { $gte: minDate } }, { name: { $in: refs } }, { trackingNumbers: { $in: all.map((s) => s.cn) } }] }).toArray();
   const candidates: (MatchOrder & { storeId: string })[] = orders.filter((o) => !linked.has(String(o._id))).map((o) => ({ id: String(o._id), name: o.name, trackingNumbers: o.trackingNumbers ?? [], phone: o.customer?.phone, city: o.customer?.city, totalMinor: o.totalMinor, createdDate: karachiDate(o.createdAt), storeId: o.storeId }));
-  let matched = 0;
-  let queued = 0;
-  for (const sh of unmatched) {
+  let matched = 0, queued = 0, created = 0, replaced = 0;
+  const take = (id: string) => {
+    const idx = candidates.findIndex((c) => c.id === id);
+    if (idx >= 0) candidates.splice(idx, 1);
+  };
+  for (const sh of all) {
     const r = matchShipment({ cn: sh.cn, orderRef: sh.orderRef, phone: sh.consignee?.phone, city: sh.consignee?.city, codMinor: sh.codAmountMinor, bookedDate: sh.bookedDate }, candidates, profile);
+    if (sh.orderId) {
+      // Already on a courier-made order: only a confident match to a real order replaces it.
+      if (r.orderId) {
+        await linkShipment(ctx, sh._id, r.orderId, r.strategy ?? "auto", r.confidence, true);
+        take(r.orderId);
+        replaced++;
+      }
+      continue;
+    }
     if (r.orderId) {
       await linkShipment(ctx, sh._id, r.orderId, r.strategy ?? "auto", r.confidence, true);
-      const idx = candidates.findIndex((c) => c.id === r.orderId);
-      if (idx >= 0) candidates.splice(idx, 1);
+      take(r.orderId);
       matched++;
+    } else if (!sh.autoOrderSuppressed && !r.candidates.some((c) => c.confidence >= WEAK_CANDIDATE)) {
+      await createCourierOrder(ctx, sh);
+      created++;
     } else {
       await (await ship()).updateOne({ _id: sh._id }, { $set: { matchStrategy: "manual_queue", matchCandidates: r.candidates, matchConfidence: r.confidence } });
       queued++;
     }
   }
-  return { matched, queued };
+  if (created || replaced) await audit(ctx, "orders.from_shipments", "org", ctx.orgId, null, { created, replaced });
+  return { matched, queued, created, replaced };
+}
+
+/** One order per shipment, idempotent on the shipment id. No line items, so COGS stays estimated until a real order replaces it. */
+async function createCourierOrder(ctx: Ctx, sh: ShipmentDoc) {
+  const db = await getDb();
+  const now = new Date();
+  const ref = sh.orderRef ? String(sh.orderRef).trim() : "";
+  const externalId = `courier:${sh._id}`;
+  await db.collection("orders").updateOne(
+    { orgId: ctx.orgId, storeId: sh.storeId ?? null, externalId },
+    {
+      $setOnInsert: {
+        _id: newId() as never, source: COURIER_ORDER_SOURCE, name: ref || sh.cn, createdAt: sh.bookedAt, createdAtSys: now, updatedAtShop: now,
+        cancelledAt: sh.normalizedStatus === "cancelled" ? now : null, financialStatus: "pending", paymentMethod: "cod",
+        totalMinor: sh.codAmountMinor ?? 0, subtotalMinor: sh.codAmountMinor ?? 0, discountsMinor: 0, taxesMinor: 0, shippingMinor: 0,
+        customer: { name: sh.consignee?.name ?? null, phone: sh.consignee?.phone ?? null, city: sh.consignee?.city ?? null },
+        lineItems: [], trackingNumbers: [sh.cn], status: sh.normalizedStatus === "cancelled" ? "cancelled" : "open",
+        note: `Created from ${sh.provider} shipment ${sh.cn}`, shipmentId: sh._id, createdBy: ctx.userId, updatedAt: now,
+      },
+    },
+    { upsert: true },
+  );
+  const order = await db.collection("orders").findOne({ orgId: ctx.orgId, storeId: sh.storeId ?? null, externalId });
+  await linkShipment(ctx, sh._id, String(order!._id), "courier_order", 1, true);
+}
+
+/** A courier-made order exists only for its shipment: drop it once the shipment points elsewhere. */
+async function dropCourierOrder(ctx: Ctx, orderId: string | null | undefined, keepFor?: string) {
+  if (!orderId || orderId === keepFor) return;
+  const db = await getDb();
+  const res = await db.collection("orders").deleteOne({ _id: orderId as never, orgId: ctx.orgId, source: COURIER_ORDER_SOURCE });
+  if (res.deletedCount) await audit(ctx, "order.delete_courier", "order", orderId, null, { reason: "shipment linked elsewhere" });
 }
 
 /** Link (auto or manual). Computes exact COGS from order lines; trues up COGS already posted as an estimate. */
@@ -411,7 +476,8 @@ export async function linkShipment(ctx: Ctx, shipmentId: string, orderId: string
       await post(ctx, { type: "cogs_true_up", date: karachiDate(), shipmentId, deltaMinor: exact - sh.cogsMinor, storeId: order.storeId }, profile);
     }
   }
-  await (await ship()).updateOne({ _id: shipmentId }, { $set: set });
+  await (await ship()).updateOne({ _id: shipmentId }, { $set: set, $unset: { autoOrderSuppressed: "" } });
+  await dropCourierOrder(ctx, sh.orderId, orderId);
   if (strategy === "manual") await db.collection("manual_links").insertOne({ _id: newId() as never, orgId: ctx.orgId, shipmentId, orderId, cn: sh.cn, orderName: order.name, by: ctx.userId, at: new Date() });
   await audit(ctx, "shipment.link", "shipment", shipmentId, { orderId: sh.orderId }, { orderId, strategy, confidence });
 }
@@ -457,7 +523,10 @@ export async function assignShipmentStore(ctx: Ctx, shipmentIds: string[], store
 
 export async function unlinkShipment(ctx: Ctx, shipmentId: string) {
   requirePerm(ctx, "shipments:manage");
-  await (await ship()).updateOne({ _id: shipmentId, orgId: ctx.orgId }, { $set: { orderId: null, matchStrategy: "manual_queue", matchConfidence: 0 } });
+  const sh = await (await ship()).findOne({ _id: shipmentId, orgId: ctx.orgId });
+  // Unlinked by hand: keep it in the queue instead of making a new order for it on the next matching run.
+  await (await ship()).updateOne({ _id: shipmentId, orgId: ctx.orgId }, { $set: { orderId: null, matchStrategy: "manual_queue", matchConfidence: 0, autoOrderSuppressed: true } });
+  await dropCourierOrder(ctx, sh?.orderId);
   await audit(ctx, "shipment.unlink", "shipment", shipmentId, null, null);
 }
 

@@ -120,7 +120,7 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
                 <Td>{s.consignee?.name ?? "—"}<div className="text-xs text-muted-foreground">{s.consignee?.city ?? ""} {pii ? s.consignee?.phone : maskPhone(s.consignee?.phone)}</div></Td>
                 <Td><StatusBadge status={s.normalizedStatus} /><div className="mt-0.5 text-xs text-muted-foreground">{s.providerStatus}</div></Td>
                 <Td align="right">{pkr(s.codAmountMinor)}{s.amountMismatchMinor ? <div className="text-xs text-warning">Δ {pkr(s.amountMismatchMinor)} vs Shopify</div> : null}</Td>
-                <Td>{s.orderId ? <span className="text-[13px]">{s.orderRef ?? "linked"} <Badge tone="neutral">{s.matchStrategy}</Badge></span> : <Link href="/shipments/matching" className="text-[13px] text-warning hover:underline">Unmatched{s.cogsEstimated ? " · COGS est." : ""}</Link>}</Td>
+                <Td>{s.orderId ? <span className="text-[13px]">{s.orderRef ?? "linked"} <Badge tone="neutral">{s.matchStrategy === "courier_order" ? "auto order" : s.matchStrategy}</Badge></span> : <Link href="/shipments/matching" className="text-[13px] text-warning hover:underline">Unmatched{s.cogsEstimated ? " · COGS est." : ""}</Link>}</Td>
                 <Td>{s.settlementId ? <Link href={`/cod/settlements/${s.settlementId}`} className="text-[13px] text-primary hover:underline">Settled</Link> : <span className="text-xs text-muted-foreground">—</span>}</Td>
               </tr>
             ))}
