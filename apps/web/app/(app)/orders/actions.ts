@@ -13,6 +13,7 @@ function parseOrder(fd: FormData): ManualOrderInput {
   const items = titles.map((t, i) => ({ sku: skus[i]?.trim() || undefined, title: t.trim(), quantity: Number(qtys[i]), priceMinor: parsePKR(prices[i] || "0") }));
   // A fully empty trailing row is the "+ add item" spare, not an item.
   const used = items.filter((it, i) => it.title || it.sku || (prices[i] ?? "").trim());
+  if (items.some((it, i) => used.includes(it) && !(prices[i] ?? "").trim())) throw new BusinessError("Enter a price for every item (0 if it is free)");
   const cod = str(fd, "cod");
   return {
     storeName: str(fd, "storeName"),
