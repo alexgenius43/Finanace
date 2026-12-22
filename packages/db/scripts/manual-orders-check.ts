@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { karachiDate } from "@delta/core";
-import { addManualAdSpend, closeDb, createExpense, getDb, getProfileFor, ORG_ID, overrideAdSpend, post, systemCtx, updateExpense, voidExpense } from "../src";
+import { addManualAdSpend, closeDb, createAdAccount, createExpense, getDb, getProfileFor, ORG_ID, overrideAdSpend, post, reassignAdSpend, systemCtx, updateExpense, voidExpense } from "../src";
 import { linkBookedOrder, manualOrderToBooking } from "../src/services/booking";
 import { cancelManualOrder, createManualOrder, findOrCreateManualStore, listStoreNames, updateManualOrder, type ManualOrderInput } from "../src/services/manual-orders";
 
@@ -39,7 +39,7 @@ async function main() {
   const b = await findOrCreateManualStore(ctx, "  delta   wa ");
   assert.deepEqual([b.storeId, b.created], [a.storeId, false], "same store by another spelling");
   await rejects(findOrCreateManualStore(ctx, "Brand New Store"), /^NEW_STORE: Brand New Store/, "new store needs confirmation");
-  await rejects(findOrCreateManualStore(ctx, "   ", { confirmNew: true }), /Store name is required/, "empty store name");
+  await rejects(findOrCreateManualStore(ctx, "   ", { confirmNew: true }), /Store( \/ channel)? name is required/, "empty store name");
   assert.equal((await listStoreNames(ctx)).filter((s) => s.name === "Delta WA").length, 1);
 
   // an unknown SKU saves; a known SKU gets its cost from Stock
@@ -112,7 +112,7 @@ async function main() {
   assert.equal(ad?.source, "manual");
   assert.ok(await db.collection("journal_lines").findOne({ orgId: ORG_ID, storeId: String(store?._id), refId: { $regex: `^${adId}` } }), "ledger line carries the store");
   await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 0, storeName: "Delta WA", note: "x" }), /Amount must be more than zero/, "zero spend");
-  await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 100, storeName: " ", note: "x" }), /Store name is required/, "store required");
+  await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 100, storeName: " ", note: "x" }), /Store( \/ channel)? name is required/, "store required");
   await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 100, storeName: "Nowhere", note: "x" }), /^NEW_STORE/, "unknown store needs confirmation");
   await rejects(addManualAdSpend(ctx, { date: "2026-13-40", amountMinor: 100, storeName: "Delta WA", note: "x" }), /valid date/, "bad date");
   await overrideAdSpend(ctx, adId, { amountMinor: 300_000, note: "corrected" });
@@ -122,6 +122,17 @@ async function main() {
   ad = await db.collection("ad_spend_daily").findOne({ _id: adId as never });
   assert.equal(ad?.postedMinor, 0);
   assert.ok(ad?.deletedAt);
+  // multiple ad accounts + moving spend between stores/accounts
+  const acc2 = await createAdAccount(ctx, { label: "Second account", externalId: "9876543210", syncFromMeta: true });
+  await rejects(createAdAccount(ctx, { label: "second ACCOUNT" }), /already exists/, "dup account name");
+  await rejects(addManualAdSpend(ctx, { date: today, amountMinor: 100, storeName: "Delta WA", adAccountId: "nope", note: "x" }), /Ad account not found/, "unknown account");
+  const mv = await addManualAdSpend(ctx, { date: today, amountMinor: 200_000, storeName: "Delta WA", adAccountId: acc2, note: "m" });
+  assert.equal((await db.collection("ad_spend_daily").findOne({ _id: mv as never }))?.adAccountId, acc2);
+  await reassignAdSpend(ctx, mv, { storeName: "adacct store", confirmNewStore: true, adAccountId: "adacct-main", note: "moved" });
+  const mvd = await db.collection("ad_spend_daily").findOne({ _id: mv as never });
+  assert.equal(mvd?.adAccountId, "adacct-main");
+  assert.notEqual(mvd?.storeId, String(store?._id));
+  assert.equal(mvd?.postedMinor, 200_000);
   await db.collection("periods").updateOne({ orgId: ORG_ID, periodId: "2026-11" }, { $set: { status: "closed" } }, { upsert: true });
   await rejects(addManualAdSpend(ctx, { date: "2026-11-05", amountMinor: 100, storeName: "Delta WA", note: "x" }), /period .* is not open/i, "closed period add");
   const open = await addManualAdSpend(ctx, { date: today, amountMinor: 1_000, storeName: "Delta WA", note: "y" });

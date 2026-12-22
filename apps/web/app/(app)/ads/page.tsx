@@ -5,7 +5,7 @@ import { ActionForm, Submit } from "@/components/action-form";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { pkr } from "@/lib/utils";
-import { addSpend, assign, deleteSpend, editSpend, payCard } from "./actions";
+import { addAccount, addSpend, assign, deleteSpend, editSpend, moveSpend, payCard } from "./actions";
 
 export const metadata = { title: "Ads" };
 
@@ -33,6 +33,8 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
   const cardPayable = crBal(b, "card_payable");
   const storeName = new Map(stores.map((s) => [String(s._id), s.name]));
   const canManage = has(u, "integrations:manage");
+  const accountName = new Map(accounts.map((a) => [String(a._id), a.label as string]));
+  accountName.set("manual", "Manual (no account)");
 
   return (
     <>
@@ -105,6 +107,24 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
         </Card>
       </div>
 
+      {canManage ? (
+        <Card className="mt-4">
+          <CardHeader title="Ad accounts" description="Add as many ad accounts as you run. Spend rows are filed under an account and a store. For Meta sync, tick the box, then enter the access token on the Integrations page and enable it." />
+          <Table>
+            <thead><tr><Th>Name</Th><Th>Account id</Th><Th>Status</Th></tr></thead>
+            <tbody>{accounts.map((a) => <tr key={String(a._id)}><Td>{a.label}</Td><Td className="font-mono text-xs">{String(a.externalId).startsWith("manual-") ? "—" : a.externalId}</Td><Td><StatusBadge status={a.status === "active" ? "active" : a.status} /></Td></tr>)}</tbody>
+          </Table>
+          <CardBody>
+            <ActionForm action={addAccount} className="grid gap-3 sm:grid-cols-3" resetOnSuccess>
+              <Field label="Name" htmlFor="aa-label"><Input id="aa-label" name="label" placeholder="Delta Home ads" required /></Field>
+              <Field label="Meta ad account id (optional)" htmlFor="aa-ext"><Input id="aa-ext" name="externalId" inputMode="numeric" placeholder="1234567890" /></Field>
+              <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="syncFromMeta" className="size-4" /> Sync spend from Meta</label>
+              <div className="sm:col-span-3"><Submit variant="outline">Add ad account</Submit></div>
+            </ActionForm>
+          </CardBody>
+        </Card>
+      ) : null}
+
       {canEdit ? (
         <Card className="mt-4">
           <CardHeader title="Add ad spend by hand" description="For spend that is not synced from Meta (WhatsApp / social campaigns, boosts, agencies). A store or channel is required." />
@@ -112,6 +132,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
             <ActionForm action={addSpend} className="grid gap-3 sm:grid-cols-3" resetOnSuccess>
               <Field label="Date" htmlFor="as-date"><Input id="as-date" name="date" type="date" defaultValue={today} required /></Field>
               <Field label="Amount (PKR)" htmlFor="as-amount"><Input id="as-amount" name="amount" inputMode="decimal" required /></Field>
+              <Field label="Ad account" htmlFor="as-acct"><Select id="as-acct" name="adAccountId" required>{accounts.map((a) => <option key={String(a._id)} value={String(a._id)}>{a.label}</option>)}<option value="manual">Manual (no account)</option></Select></Field>
               <Field label="Store / Channel" htmlFor="as-store"><Input id="as-store" name="storeName" list="as-stores" required /><datalist id="as-stores">{stores.map((s) => <option key={String(s._id)} value={s.name} />)}</datalist></Field>
               <Field label="Label (optional)" htmlFor="as-label"><Input id="as-label" name="label" placeholder="Reel boost" /></Field>
               <Field label="Note" htmlFor="as-note"><Input id="as-note" name="note" required /></Field>
@@ -126,7 +147,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
         <Card className="mt-4">
           <CardHeader title="Daily spend rows" description="Edit or delete a day's spend. The ledger is never edited in place: the old posting is reversed and the new amount posted (not possible once that month is closed). Edited rows are kept as you set them; Meta sync won't overwrite them. Every change is in the audit log." />
           <Table>
-            <thead><tr><Th>Date</Th><Th>Campaign</Th><Th>Store / Channel</Th><Th align="right">Spend</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
+            <thead><tr><Th>Date</Th><Th>Campaign</Th><Th>Ad account</Th><Th>Store / Channel</Th><Th align="right">Spend</Th><Th>Move</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
             <tbody>
               {dailyRows.map((r) => {
                 const id = String(r._id);
@@ -135,8 +156,19 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
                   <tr key={id}>
                     <Td className="whitespace-nowrap">{r.date}</Td>
                     <Td>{r.campaignName}{r.source === "manual" ? <div className="text-xs text-muted-foreground">Added by hand{r.note ? ` · ${r.note}` : ""}</div> : null}{r.manualOverride ? <div className="text-xs text-muted-foreground">Edited by {r.manualOverride.byName}{meta != null ? ` · Meta: ${pkr(meta)}` : ""}</div> : null}</Td>
+                    <Td>{accountName.get(r.adAccountId) ?? r.adAccountId}</Td>
                     <Td>{r.storeId ? storeName.get(r.storeId) : "—"}</Td>
                     <Td align="right">{pkr(r.spendMinor)}</Td>
+                    <Td>
+                      <ActionForm action={moveSpend} className="flex flex-wrap items-center gap-2">
+                        <input type="hidden" name="id" value={id} />
+                        {r.source === "manual" ? <Select name="adAccountId" defaultValue={r.adAccountId} className="h-8 w-36 text-[13px]" aria-label="Ad account">{accounts.map((a) => <option key={String(a._id)} value={String(a._id)}>{a.label}</option>)}<option value="manual">Manual (no account)</option></Select> : null}
+                        <Input name="storeName" list="as-stores" defaultValue={r.storeId ? storeName.get(r.storeId) : ""} aria-label="Store" className="h-8 w-32 text-[13px]" />
+                        <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="confirmNewStore" className="size-3.5" /> New</label>
+                        <Input name="note" placeholder="Reason" aria-label="Reason for moving" className="h-8 w-28 text-[13px]" required />
+                        <Submit size="xs" variant="outline">Move</Submit>
+                      </ActionForm>
+                    </Td>
                     <Td>
                       <ActionForm action={editSpend} className="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="id" value={id} />

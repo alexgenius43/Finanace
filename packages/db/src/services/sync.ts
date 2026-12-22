@@ -378,20 +378,76 @@ async function assertPeriodOpen(orgId: string, date: string) {
 }
 
 /** Ad spend typed in by hand (not from Meta). A store is required; the day is posted to the ledger like a synced row. */
-export async function addManualAdSpend(ctx: Ctx, input: { date: string; amountMinor: number; storeName: string; confirmNewStore?: boolean; label?: string; note: string }): Promise<string> {
+export async function addManualAdSpend(ctx: Ctx, input: { date: string; amountMinor: number; storeName: string; confirmNewStore?: boolean; adAccountId?: string; label?: string; note: string }): Promise<string> {
   requirePerm(ctx, "journal:adjust");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(new Date(`${input.date}T00:00:00Z`).getTime()) || new Date(`${input.date}T00:00:00Z`).toISOString().slice(0, 10) !== input.date) throw new BusinessError("Enter a valid date");
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new BusinessError("Amount must be more than zero");
   if (!input.note.trim()) throw new BusinessError("Add a note (what was this spend for?)");
+  const db = await getDb();
+  const adAccountId = input.adAccountId?.trim() || "manual";
+  if (adAccountId !== "manual" && !(await db.collection("ad_accounts").findOne({ _id: adAccountId as never, orgId: ctx.orgId }))) throw new BusinessError("Ad account not found");
   const { storeId } = await findOrCreateManualStore(ctx, input.storeName, { confirmNew: input.confirmNewStore });
   await assertPeriodOpen(ctx.orgId, input.date);
-  const db = await getDb();
   const id = newId();
-  const row = { _id: id as never, orgId: ctx.orgId, adAccountId: "manual", date: input.date, campaignId: `manual:${id}`, campaignName: input.label?.trim() || "Manual spend", spendMinor: input.amountMinor, impressions: 0, clicks: 0, purchases: 0, revenueMinor: 0, allocation: "division", storeId, source: "manual", note: input.note.trim(), createdAt: new Date(), createdBy: ctx.userId, updatedAt: new Date() };
+  const row = { _id: id as never, orgId: ctx.orgId, adAccountId, date: input.date, campaignId: `manual:${id}`, campaignName: input.label?.trim() || "Manual spend", spendMinor: input.amountMinor, impressions: 0, clicks: 0, purchases: 0, revenueMinor: 0, allocation: "division", storeId, source: "manual", note: input.note.trim(), createdAt: new Date(), createdBy: ctx.userId, updatedAt: new Date() };
   await db.collection("ad_spend_daily").insertOne(row);
   await postAdRow(ctx.orgId, row as never);
-  await audit(ctx, "ads.add_spend", "ad_spend", id, null, { date: input.date, amountMinor: input.amountMinor, storeId });
+  await audit(ctx, "ads.add_spend", "ad_spend", id, null, { date: input.date, amountMinor: input.amountMinor, storeId, adAccountId });
   return id;
+}
+
+/** Add another ad account (Meta or a manual-only one). Meta sync is optional: credentials are entered on the Integrations page. */
+export async function createAdAccount(ctx: Ctx, input: { label: string; externalId?: string; currency?: string; syncFromMeta?: boolean }): Promise<string> {
+  requirePerm(ctx, "integrations:manage");
+  const label = input.label.trim();
+  if (!label) throw new BusinessError("Give the ad account a name");
+  const externalId = (input.externalId ?? "").trim().replace(/^act_/i, "");
+  if (input.syncFromMeta && !/^\d{5,}$/.test(externalId)) throw new BusinessError("Meta sync needs the numeric ad account id");
+  const currency = (input.currency || "PKR").toUpperCase();
+  if (currency !== "PKR") throw new BusinessError("Only PKR ad accounts are supported");
+  const db = await getDb();
+  if (await db.collection("ad_accounts").findOne({ orgId: ctx.orgId, label: { $regex: `^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" } })) throw new BusinessError("An ad account with this name already exists");
+  if (externalId && (await db.collection("ad_accounts").findOne({ orgId: ctx.orgId, externalId }))) throw new BusinessError("This ad account id is already added");
+  const id = newId();
+  await db.collection("ad_accounts").insertOne({ _id: id as never, orgId: ctx.orgId, externalId: externalId || `manual-${id}`, label, currency, storeIds: [], pixelIds: [], status: "active", dedicated: false, campaignMap: {}, createdAt: new Date() });
+  if (input.syncFromMeta) {
+    await db.collection("integrations").insertOne({ _id: `int-meta-${id}` as never, orgId: ctx.orgId, type: "meta", provider: "meta", label: `Meta Ads — ${label}`, refId: id, mode: "live", credentialsEnc: null, enabled: false, settings: { restateDays: 7, apiVersion: "v24.0" }, cursor: null, lastSuccessAt: null, lastError: null, errorCount: 0, createdAt: new Date() });
+  }
+  await audit(ctx, "ads.create_account", "ad_account", id, null, { label, externalId, syncFromMeta: !!input.syncFromMeta });
+  return id;
+}
+
+/** Move one spend row to another store and/or ad account. Ledger: old posting reversed, new one posted for the new store. */
+export async function reassignAdSpend(ctx: Ctx, rowId: string, input: { storeName?: string; confirmNewStore?: boolean; adAccountId?: string; note: string }) {
+  requirePerm(ctx, "journal:adjust");
+  const note = input.note.trim();
+  if (!note) throw new BusinessError("Give a reason for the change");
+  const db = await getDb();
+  const col = db.collection("ad_spend_daily");
+  const row = await col.findOne({ _id: rowId as never, orgId: ctx.orgId });
+  if (!row || row.deletedAt) throw new BusinessError("Ad spend row not found");
+  await assertPeriodOpen(ctx.orgId, row.date);
+  const set: Record<string, unknown> = { updatedAt: new Date() };
+  let storeId: string | null = row.storeId ?? null;
+  if (input.storeName?.trim()) {
+    storeId = (await findOrCreateManualStore(ctx, input.storeName, { confirmNew: input.confirmNewStore })).storeId;
+    set.storeId = storeId;
+    set.allocation = "division";
+  }
+  if (input.adAccountId && input.adAccountId !== row.adAccountId) {
+    if (row.source !== "manual") throw new BusinessError("Synced Meta rows stay with their ad account; only the store can be changed");
+    if (input.adAccountId !== "manual" && !(await db.collection("ad_accounts").findOne({ _id: input.adAccountId as never, orgId: ctx.orgId }))) throw new BusinessError("Ad account not found");
+    set.adAccountId = input.adAccountId;
+  }
+  if (Object.keys(set).length === 1) throw new BusinessError("Nothing to change");
+  if (row.postedEntryId && set.storeId && set.storeId !== row.storeId) {
+    await reverseEntry(systemCtx("meta-sync"), row.postedEntryId, row.date, "Ad spend moved to another store");
+    set.postedEntryId = null;
+    set.postedMinor = 0;
+  }
+  const after = await col.findOneAndUpdate({ _id: rowId as never, orgId: ctx.orgId }, { $set: set }, { returnDocument: "after" });
+  await postAdRow(ctx.orgId, after as never);
+  await audit(ctx, "ads.reassign_spend", "ad_spend", rowId, { storeId: row.storeId, adAccountId: row.adAccountId }, { storeId, adAccountId: set.adAccountId ?? row.adAccountId, note });
 }
 
 export async function overrideAdSpend(ctx: Ctx, rowId: string, input: { amountMinor?: number; remove?: boolean; note: string }) {
