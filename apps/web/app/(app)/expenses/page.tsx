@@ -50,9 +50,10 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                 </div>
                 <Field label="Payee" htmlFor="payee"><Input id="payee" name="payee" required /></Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Store / Channel" htmlFor="store" hint="Required for ads, COGS, delivery, returns and fees. Add channels under Configuration → Channels."><Select id="store" name="storeId"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select></Field>
+                  <Field label="Store / Channel" htmlFor="store" hint="Required for ads, COGS, delivery, returns and fees."><Select id="store" name="storeId"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select></Field>
                   <Field label="Paid from" htmlFor="paidFrom"><Select id="paidFrom" name="paidFrom"><option value="bank">Bank</option><option value="cash">Cash</option><option value="accounts_payable">Unpaid (payable)</option><option value="card_payable">Card</option></Select></Field>
                 </div>
+                <Field label="Or a new channel" htmlFor="newChannel" hint="Type a name to create a channel (e.g. WhatsApp) and use it for this expense. Overrides the choice above."><Input id="newChannel" name="newChannel" maxLength={60} placeholder="Leave empty to use the list" /></Field>
                 <Field label="Memo" htmlFor="memo"><Input id="memo" name="memo" /></Field>
                 <Field label="Receipts" htmlFor="receipts" hint="JPG, PNG, PDF · max 10 MB each"><Input id="receipts" name="receipts" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" className="py-1.5" /></Field>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="recurring" className="size-4" /> New recurring cost (needs approval)</label>

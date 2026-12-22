@@ -9,6 +9,7 @@ import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { day, maskPhone, pkr, qs } from "@/lib/utils";
 import { addOne, cancelCns, pasteCns, uploadBookings } from "./actions";
+import { BulkBar, RowBox, SelectAll } from "./bulk-assign";
 
 export const metadata = { title: "Shipments" };
 const PAGE = 50;
@@ -33,6 +34,7 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
     db.collection("unmapped_statuses").countDocuments({ orgId: ORG_ID, resolved: { $ne: true } }),
   ]);
   const cName = new Map(couriers.map((c) => [String(c._id), c.label]));
+  const sName = new Map(stores.map((s) => [String(s._id), s.name as string]));
   const manage = has(u, "shipments:manage");
   const pii = has(u, "pii:full");
   const courierOpts = couriers.map((c) => <option key={String(c._id)} value={String(c._id)}>{c.label}</option>);
@@ -102,15 +104,18 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
       </div>
       <Card>
         <CardHeader title={`${total.toLocaleString()} shipments`} />
+        {manage ? <BulkBar stores={stores.map((x) => ({ id: String(x._id), name: x.name as string }))} /> : null}
         <Table>
           <thead>
-            <tr><Th>CN</Th><Th>Courier</Th><Th>Booked</Th><Th>Consignee</Th><Th>Status</Th><Th align="right">COD</Th><Th>Order</Th><Th>Settlement</Th></tr>
+            <tr>{manage ? <Th className="w-8"><SelectAll /></Th> : null}<Th>CN</Th><Th>Courier</Th><Th>Store</Th><Th>Booked</Th><Th>Consignee</Th><Th>Status</Th><Th align="right">COD</Th><Th>Order</Th><Th>Settlement</Th></tr>
           </thead>
           <tbody>
             {rows.map((s) => (
               <tr key={String(s._id)} className="hover:bg-muted/40">
+                {manage ? <Td className="w-8"><RowBox id={String(s._id)} cn={s.cn} /></Td> : null}
                 <Td mono>{s.cn}</Td>
                 <Td>{cName.get(s.courierId) ?? s.provider}</Td>
+                <Td>{s.storeId ? sName.get(s.storeId) ?? "—" : <span className="text-xs text-warning">Not set</span>}</Td>
                 <Td>{day(s.bookedAt)}</Td>
                 <Td>{s.consignee?.name ?? "—"}<div className="text-xs text-muted-foreground">{s.consignee?.city ?? ""} {pii ? s.consignee?.phone : maskPhone(s.consignee?.phone)}</div></Td>
                 <Td><StatusBadge status={s.normalizedStatus} /><div className="mt-0.5 text-xs text-muted-foreground">{s.providerStatus}</div></Td>

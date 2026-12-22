@@ -1,6 +1,6 @@
 "use server";
 
-import { createExpense, updateExpense, voidExpense } from "@delta/db";
+import { createExpense, findOrCreateManualStore, updateExpense, voidExpense } from "@delta/db";
 import { act, str, type ActionState } from "@/lib/action";
 import { localStore } from "@/lib/files";
 
@@ -12,9 +12,12 @@ export async function addExpense(_: ActionState, fd: FormData) {
       const r = await localStore.put(f.name, Buffer.from(await f.arrayBuffer()), f.type);
       receipts.push({ name: f.name, ...r });
     }
+    // A channel typed here is created (or matched by name) so it can be picked everywhere afterwards.
+    const newChannel = str(fd, "newChannel");
+    const storeId = newChannel ? (await findOrCreateManualStore(ctx, newChannel, { confirmNew: true, perm: "expense:create" })).storeId : str(fd, "storeId");
     const e = await createExpense(
       ctx,
-      { categoryKey: str(fd, "categoryKey"), amount: str(fd, "amount"), date: str(fd, "date"), payee: str(fd, "payee"), storeId: str(fd, "storeId") || undefined, memo: str(fd, "memo") || undefined, recurring: fd.get("recurring") === "on" },
+      { categoryKey: str(fd, "categoryKey"), amount: str(fd, "amount"), date: str(fd, "date"), payee: str(fd, "payee"), storeId: storeId || undefined, memo: str(fd, "memo") || undefined, recurring: fd.get("recurring") === "on" },
       { paidFrom: (str(fd, "paidFrom") || "bank") as "bank", receipts },
     );
     return e.status === "posted" ? "Expense posted" : "Expense submitted for approval";

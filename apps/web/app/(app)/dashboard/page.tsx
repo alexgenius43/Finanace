@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { dashboard, getDb, ORG_ID } from "@delta/db";
 import { addDays, karachiDate, METRIC_DEFINITIONS as D } from "@delta/core";
-import { Badge, Card, CardBody, CardHeader, Line, Notice, PageHeader, Stat } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, Line, Notice, PageHeader, Stat, Table, Td, Th } from "@/components/ui";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { SalesAdsChart } from "@/components/charts";
 import { requireUser } from "@/lib/session";
@@ -24,6 +24,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     db.collection("ad_accounts").find({ orgId: ORG_ID }).toArray(),
     db.collection("alerts").find({ orgId: ORG_ID, acknowledgedAt: null }).sort({ createdAt: -1 }).limit(6).toArray(),
   ]);
+  const storeName = new Map(stores.map((s) => [String(s._id), s]));
   const range = `from=${from}&to=${to}`;
   const salesByDay = new Map(d.series.map((s) => [s._id, s.value]));
   const adsByDay = new Map(d.ads.series.map((s) => [s._id, s.spend]));
@@ -83,6 +84,32 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </CardBody>
         </Card>
       </div>
+
+      <Card className="mt-3">
+        <CardHeader title="Revenue by store / channel" description="Delivered COD value in the range (by booking date), with shipments, RTO and ad spend per store or channel" />
+        <Table>
+          <thead><tr><Th>Store / Channel</Th><Th align="right">Revenue (delivered)</Th><Th align="right">Share</Th><Th align="right">Orders</Th><Th align="right">Booked</Th><Th align="right">Delivered</Th><Th align="right">RTO</Th><Th align="right">Ad spend</Th></tr></thead>
+          <tbody>
+            {d.byStore.map((r) => {
+              const s = r.storeId ? storeName.get(r.storeId) : null;
+              const q = r.storeId ? `store=${r.storeId}&` : "";
+              return (
+                <tr key={r.storeId ?? "none"} className="hover:bg-muted/40">
+                  <Td>{s ? <Link className="hover:underline" href={`/dashboard?${q}${range}`}>{s.name}</Link> : <span className="text-muted-foreground">Unmatched shipments</span>}{s ? <Badge tone="neutral" className="ml-2">{s.platform === "manual" ? "Channel" : "Store"}</Badge> : null}</Td>
+                  <Td align="right">{pkr(r.revenueMinor)}</Td>
+                  <Td align="right">{d.sales.grossMinor ? pct(r.revenueMinor / d.sales.grossMinor) : "—"}</Td>
+                  <Td align="right">{r.orders.toLocaleString()}</Td>
+                  <Td align="right">{r.booked.toLocaleString()}</Td>
+                  <Td align="right">{r.delivered.toLocaleString()}</Td>
+                  <Td align="right">{r.rto.toLocaleString()}</Td>
+                  <Td align="right">{pkr(r.adSpendMinor)}</Td>
+                </tr>
+              );
+            })}
+            {d.byStore.length === 0 ? <tr><Td className="text-muted-foreground">No activity in this range</Td></tr> : null}
+          </tbody>
+        </Table>
+      </Card>
 
       <section aria-label="COD and ads" className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="COD in transit" value={pkr(d.cod.inTransitMinor)} href="/cod?view=in_transit" definition={D.cod_in_transit} />

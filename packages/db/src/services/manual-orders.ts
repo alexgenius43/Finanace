@@ -20,8 +20,8 @@ export async function listStoreNames(ctx: Ctx): Promise<{ id: string; name: stri
 }
 
 /** Match a typed store name (case/spacing-insensitive) or create a `manual` store. A new name needs `confirmNew`. */
-export async function findOrCreateManualStore(ctx: Ctx, name: string, opts: { confirmNew?: boolean } = {}): Promise<{ storeId: string; created: boolean }> {
-  requirePerm(ctx, PERM);
+export async function findOrCreateManualStore(ctx: Ctx, name: string, opts: { confirmNew?: boolean; perm?: string } = {}): Promise<{ storeId: string; created: boolean }> {
+  requirePerm(ctx, opts.perm ?? PERM);
   const clean = name.trim().replace(/\s+/g, " ");
   const key = normalizeStoreName(clean);
   if (!key) throw new BusinessError("Store / channel name is required");

@@ -6,7 +6,7 @@ import {
 import type { SettlementIn, ShipmentSnapshot } from "@delta/integrations";
 import { getDb, withTransaction } from "../client";
 import { audit, BusinessError, newId, requirePerm, type Ctx } from "../context";
-import { post } from "../journal";
+import { post, postEntry } from "../journal";
 import { getCurrentProfile, getProfileFor } from "./profile";
 
 export interface ShipmentDoc {
@@ -18,6 +18,8 @@ export interface ShipmentDoc {
   orderRef: string | null;
   orderId: string | null;
   storeId: string | null;
+  /** True once a person picked the store by hand; matching to an order then never overrides it. */
+  storeAssigned?: boolean;
   matchStrategy: string | null;
   matchConfidence: number;
   matchCandidates: { orderId: string; confidence: number }[];
@@ -399,7 +401,7 @@ export async function linkShipment(ctx: Ctx, shipmentId: string, orderId: string
   const order = await db.collection("orders").findOne({ _id: orderId as never, orgId: ctx.orgId });
   if (!sh || !order) throw new BusinessError("Shipment or order not found");
   const exact = await exactCogs(ctx.orgId, order);
-  const set: Record<string, unknown> = { orderId, storeId: order.storeId, matchStrategy: strategy, matchConfidence: confidence, matchCandidates: [], updatedAt: new Date() };
+  const set: Record<string, unknown> = { orderId, ...(sh.storeAssigned ? {} : { storeId: order.storeId }), matchStrategy: strategy, matchConfidence: confidence, matchCandidates: [], updatedAt: new Date() };
   if (order.totalMinor !== sh.codAmountMinor && order.paymentMethod === "cod") set.amountMismatchMinor = sh.codAmountMinor - order.totalMinor;
   if (exact != null) {
     set.cogsMinor = exact;
@@ -412,6 +414,45 @@ export async function linkShipment(ctx: Ctx, shipmentId: string, orderId: string
   await (await ship()).updateOne({ _id: shipmentId }, { $set: set });
   if (strategy === "manual") await db.collection("manual_links").insertOne({ _id: newId() as never, orgId: ctx.orgId, shipmentId, orderId, cn: sh.cn, orderName: order.name, by: ctx.userId, at: new Date() });
   await audit(ctx, "shipment.link", "shipment", shipmentId, { orderId: sh.orderId }, { orderId, strategy, confidence });
+}
+
+/**
+ * Assign one store to shipments by hand. Anything already posted for the shipment (revenue, COGS, RTO, settlement lines)
+ * is moved to the new store with a balanced reclass entry dated today; account totals do not change, only the store tag.
+ */
+export async function assignShipmentStore(ctx: Ctx, shipmentIds: string[], storeId: string) {
+  requirePerm(ctx, "shipments:manage");
+  const db = await getDb();
+  const store = await db.collection("stores").findOne({ _id: storeId as never, orgId: ctx.orgId });
+  if (!store) throw new BusinessError("Choose a valid store");
+  const col = await ship();
+  const date = karachiDate();
+  let changed = 0;
+  for (const id of [...new Set(shipmentIds)]) {
+    const sh = await col.findOne({ _id: id, orgId: ctx.orgId });
+    if (!sh) continue;
+    const net = await db.collection("journal_lines").aggregate<{ _id: { a: string; s: string | null }; net: number }>([
+      { $match: { orgId: ctx.orgId, refType: "shipment", refId: id } },
+      { $group: { _id: { a: "$accountId", s: { $ifNull: ["$storeId", null] } }, net: { $sum: { $subtract: ["$debitMinor", "$creditMinor"] } } } },
+    ]).toArray();
+    const lines = net.filter((n) => n.net !== 0 && n._id.s !== storeId).flatMap((n) => {
+      const amt = Math.abs(n.net);
+      const old = n._id.s ? { storeId: n._id.s } : {};
+      const side = (debit: boolean, extra: object) => ({ accountId: n._id.a, debitMinor: debit ? amt : 0, creditMinor: debit ? 0 : amt, refType: "shipment", refId: id, ...extra });
+      return [side(n.net < 0, old), side(n.net > 0, { storeId })];
+    });
+    if (lines.length) {
+      const version = ((sh as ShipmentDoc & { storeVersion?: number }).storeVersion ?? 0) + 1;
+      await postEntry(ctx, { date, source: "store_reclass", memo: `Store assigned to shipment ${sh.cn}`, idempotencyKey: `reclass:${id}:v${version}`, lines });
+      await col.updateOne({ _id: id }, { $set: { storeVersion: version } as never });
+    }
+    if (sh.storeId !== storeId || !sh.storeAssigned) {
+      await col.updateOne({ _id: id }, { $set: { storeId, storeAssigned: true, updatedAt: new Date() } });
+      await audit(ctx, "shipment.assign_store", "shipment", id, { storeId: sh.storeId }, { storeId, reclassLines: lines.length });
+      changed++;
+    }
+  }
+  return changed;
 }
 
 export async function unlinkShipment(ctx: Ctx, shipmentId: string) {

@@ -87,8 +87,16 @@ export async function dashboard(orgId: string, f: DashFilters) {
     { $sort: { _id: 1 } },
   ]).toArray();
 
+  // Per store / channel: delivered revenue (COD value), shipments, RTO and ad spend, for the same filters.
+  const byStoreQ = db.collection<ShipmentDoc>("shipments").aggregate<{ _id: string | null; booked: number; delivered: number; rto: number; revenue: number }>([
+    { $match: sMatch },
+    { $group: { _id: "$storeId", booked: { $sum: 1 }, delivered: { $sum: { $cond: [{ $eq: ["$normalizedStatus", "delivered"] }, 1, 0] } }, rto: { $sum: { $cond: [{ $eq: ["$normalizedStatus", "returned_to_origin"] }, 1, 0] } }, revenue: { $sum: { $cond: [{ $eq: ["$normalizedStatus", "delivered"] }, "$codAmountMinor", 0] } } } },
+  ]).toArray();
+  const ordersByStoreQ = db.collection("orders").aggregate<{ _id: string; n: number }>([{ $match: { orgId, createdAt: { $gte: fromUtc, $lt: toUtc }, ...(f.storeId ? { storeId: f.storeId } : {}) } }, { $group: { _id: "$storeId", n: { $sum: 1 } } }]).toArray();
+  const adsByStoreQ = db.collection("ad_spend_daily").aggregate<{ _id: string | null; spend: number }>([{ $match: aMatch }, { $group: { _id: "$storeId", spend: { $sum: "$spendMinor" } } }]).toArray();
+
   // Every query above is already in flight; wait for all of them together (one round trip of latency, not ten).
-  const [funnel, profile, codRows, disputed, adsRow, adSeries, b, series] = await Promise.all([funnelQ, profileQ, codQ, disputedQ, adsQ, adSeriesQ, bQ, seriesQ]);
+  const [funnel, profile, codRows, disputed, adsRow, adSeries, b, series, byStoreRows, ordersByStore, adsByStore] = await Promise.all([funnelQ, profileQ, codQ, disputedQ, adsQ, adSeriesQ, bQ, seriesQ, byStoreQ, ordersByStoreQ, adsByStoreQ]);
   const fn = funnel[0] ?? { booked: 0, delivered: 0, rto: 0, inTransit: 0, deliveredValue: 0, deliveryDaysSum: 0, deliveryDaysN: 0 };
   const bucketBounds = profile.agingBucketsDays;
   const ads = adsRow ?? { spend: 0, rev: 0 };
@@ -121,6 +129,13 @@ export async function dashboard(orgId: string, f: DashFilters) {
     cash: { bankMinor: dr(all, "bank") + dr(all, "cash"), reserveMinor: est.result.cash.reserveMinor, distributableMinor: est.result.cash.distributableMinor, reinvestmentFundMinor: crBal(all, "reinvestment_fund") },
     partners,
     series,
+    byStore: (() => {
+      const ids = new Set<string | null>([...byStoreRows.map((r) => r._id ?? null), ...ordersByStore.map((r) => r._id), ...adsByStore.map((r) => r._id ?? null)]);
+      return [...ids].map((id) => {
+        const s = byStoreRows.find((r) => (r._id ?? null) === id);
+        return { storeId: id, orders: ordersByStore.find((r) => r._id === id)?.n ?? 0, booked: s?.booked ?? 0, delivered: s?.delivered ?? 0, rto: s?.rto ?? 0, revenueMinor: s?.revenue ?? 0, adSpendMinor: adsByStore.find((r) => (r._id ?? null) === id)?.spend ?? 0 };
+      }).sort((a, b) => b.revenueMinor - a.revenueMinor);
+    })(),
     unmatched,
   };
 }

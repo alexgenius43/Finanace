@@ -1,6 +1,6 @@
 "use server";
 
-import { addCnsVerified, cancelShipments, linkShipment, runMatching, stageCsvImport, unlinkShipment, upsertShipment } from "@delta/db";
+import { addCnsVerified, assignShipmentStore, cancelShipments, linkShipment, runMatching, stageCsvImport, unlinkShipment, upsertShipment } from "@delta/db";
 import { parsePKR } from "@delta/core";
 import { redirect } from "next/navigation";
 import { act, str, type ActionState } from "@/lib/action";
@@ -67,4 +67,13 @@ export async function cancelCns(_: ActionState, fd: FormData) {
     const cns = str(fd, "cns").split(/[\s,;]+/).filter(Boolean);
     return `${await cancelShipments(ctx, cns, str(fd, "reason"))} shipments marked cancelled`;
   }, ["/shipments", "/cod", "/dashboard"]);
+}
+
+export async function assignStoreBulk(_: ActionState, fd: FormData) {
+  return act("shipments:manage", async (ctx) => {
+    const ids = fd.getAll("ids").map(String).filter(Boolean);
+    if (!ids.length) throw new Error("Tick at least one shipment");
+    const n = await assignShipmentStore(ctx, ids, str(fd, "storeId"));
+    return `${n} shipment${n === 1 ? "" : "s"} updated`;
+  }, ["/shipments", "/dashboard"]);
 }
