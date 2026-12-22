@@ -6,7 +6,7 @@ import { ActionForm, Submit } from "@/components/action-form";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { day, pkr, qs } from "@/lib/utils";
-import { addExpense } from "./actions";
+import { addExpense, editExpense, voidExpenseAction } from "./actions";
 
 export const metadata = { title: "Expenses" };
 const PAGE = 50;
@@ -28,6 +28,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
   ]);
   const cats = profile.expenseCategories.filter((c) => c.enabled && c.type !== "system");
   const label = new Map(profile.expenseCategories.map((c) => [c.key, c.label]));
+  const canAdjust = has(u, "journal:adjust");
 
   return (
     <>
@@ -49,7 +50,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                 </div>
                 <Field label="Payee" htmlFor="payee"><Input id="payee" name="payee" required /></Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Store" htmlFor="store"><Select id="store" name="storeId"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select></Field>
+                  <Field label="Store" htmlFor="store" hint="Required for ads, COGS, delivery, returns and fees"><Select id="store" name="storeId"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select></Field>
                   <Field label="Paid from" htmlFor="paidFrom"><Select id="paidFrom" name="paidFrom"><option value="bank">Bank</option><option value="cash">Cash</option><option value="accounts_payable">Unpaid (payable)</option><option value="card_payable">Card</option></Select></Field>
                 </div>
                 <Field label="Memo" htmlFor="memo"><Input id="memo" name="memo" /></Field>
@@ -63,14 +64,14 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
         ) : null}
         <div>
           <FilterBar>
-            <FSelect name="status" label="Status" value={sp.status} options={["pending", "posted", "rejected"].map((s) => ({ value: s, label: s }))} />
+            <FSelect name="status" label="Status" value={sp.status} options={["pending", "posted", "rejected", "voided"].map((s) => ({ value: s, label: s }))} />
             <FSelect name="category" label="Category" value={sp.category} options={profile.expenseCategories.map((c) => ({ value: c.key, label: c.label }))} />
             <FInput name="from" label="From" type="date" value={sp.from} />
             <FInput name="to" label="To" type="date" value={sp.to} />
           </FilterBar>
           <Card>
             <Table>
-              <thead><tr><Th>Date</Th><Th>Category</Th><Th>Payee</Th><Th>Requested by</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Ledger</Th></tr></thead>
+              <thead><tr><Th>Date</Th><Th>Category</Th><Th>Payee</Th><Th>Requested by</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Ledger</Th>{canAdjust ? <Th>Change</Th> : null}</tr></thead>
               <tbody>
                 {rows.map((e) => (
                   <tr key={String(e._id)} className="hover:bg-muted/40">
@@ -78,6 +79,28 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                     <Td>{e.payee}{e.receipts?.length ? <div className="text-xs text-muted-foreground">{e.receipts.length} receipt(s)</div> : null}</Td>
                     <Td>{e.requesterName}</Td><Td align="right">{pkr(e.amountMinor)}</Td><Td><StatusBadge status={e.status} /></Td>
                     <Td>{e.journalEntryId ? <Link className="text-[13px] text-primary hover:underline" href={`/journal?entry=${e.journalEntryId}`}>Entry</Link> : e.approvalId ? <Link className="text-[13px] text-primary hover:underline" href="/approvals">Approval</Link> : "—"}</Td>
+                                      {canAdjust ? (
+                      <Td>
+                        {e.status === "posted" ? (
+                          <details>
+                            <summary className="cursor-pointer text-[13px] text-primary">Edit / void</summary>
+                            <ActionForm action={editExpense} className="mt-2 grid gap-2">
+                              <input type="hidden" name="id" value={String(e._id)} />
+                              <Input name="amount" inputMode="decimal" placeholder={`Amount (now ${e.amountMinor / 100})`} aria-label="New amount" />
+                              <Input name="date" type="date" defaultValue={e.date} aria-label="Date" />
+                              <Select name="storeId" defaultValue={e.storeId ?? ""} aria-label="Store"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select>
+                              <Input name="reason" placeholder="Reason (required)" required aria-label="Reason" />
+                              <Submit variant="outline">Save change</Submit>
+                            </ActionForm>
+                            <ActionForm action={voidExpenseAction} className="mt-2 grid gap-2" confirm="Void this expense? The ledger posting is reversed.">
+                              <input type="hidden" name="id" value={String(e._id)} />
+                              <Input name="reason" placeholder="Reason to void (required)" required aria-label="Void reason" />
+                              <Submit variant="outline">Void expense</Submit>
+                            </ActionForm>
+                          </details>
+                        ) : null}
+                      </Td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

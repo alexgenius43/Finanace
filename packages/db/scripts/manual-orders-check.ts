@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { karachiDate } from "@delta/core";
-import { addManualAdSpend, closeDb, getDb, ORG_ID, overrideAdSpend, systemCtx } from "../src";
+import { addManualAdSpend, closeDb, createExpense, getDb, getProfileFor, ORG_ID, overrideAdSpend, post, systemCtx, updateExpense, voidExpense } from "../src";
 import { linkBookedOrder, manualOrderToBooking } from "../src/services/booking";
 import { cancelManualOrder, createManualOrder, findOrCreateManualStore, listStoreNames, updateManualOrder, type ManualOrderInput } from "../src/services/manual-orders";
 
@@ -127,6 +127,34 @@ async function main() {
   const open = await addManualAdSpend(ctx, { date: today, amountMinor: 1_000, storeName: "Delta WA", note: "y" });
   await db.collection("ad_spend_daily").updateOne({ _id: open as never }, { $set: { date: "2026-11-05" } });
   await rejects(overrideAdSpend(ctx, open, { amountMinor: 5, note: "z" }), /period .* is not open/i, "closed period edit");
+
+  // expenses: store required for store-attributable categories; edit/void reverse the ledger; pending/closed refused
+  await rejects(createExpense(ctx, { categoryKey: "ads", amount: "100", date: today, payee: "Meta" }), /Choose a store/, "store required for ads");
+  const pending = await createExpense(ctx, { categoryKey: "ads", amount: "100", date: today, payee: "Meta", storeId: String(store?._id) });
+  assert.equal(pending.storeId, String(store?._id));
+  await createExpense(ctx, { categoryKey: "other", amount: "100", date: today, payee: "Misc" }); // not a store category
+  await rejects(updateExpense(ctx, pending._id, { amount: "200", reason: "typo" }), /pending approval/i, "pending expenses are not editable");
+  const profile = await getProfileFor(today);
+  const posted = async (amountMinor: number, date = today) => {
+    const id = `exp-${Math.random().toString(36).slice(2)}`;
+    const entry = await post(ctx, { type: "expense_posted", date, expenseId: id, categoryKey: "ads", amountMinor, paidFrom: "bank", storeId: String(store?._id) }, profile);
+    await db.collection("expenses").insertOne({ _id: id as never, orgId: ORG_ID, categoryKey: "ads", amountMinor, date, payee: "Meta", storeId: String(store?._id), recurring: false, paidFrom: "bank", receipts: [], status: "posted", source: "manual", requesterId: "u", requesterName: "u", journalEntryId: entry?._id, createdAt: new Date(), updatedAt: new Date() });
+    return { id, entryId: String(entry?._id) };
+  };
+  const e1 = await posted(100_000);
+  await rejects(updateExpense(ctx, e1.id, { amount: "1500", reason: " " }), /reason/i, "edit needs a reason");
+  await updateExpense(ctx, e1.id, { amount: "1500", reason: "typo" });
+  const edited = await db.collection("expenses").findOne({ _id: e1.id as never });
+  assert.equal(edited?.amountMinor, 150_000);
+  assert.notEqual(String(edited?.journalEntryId), e1.entryId, "re-posted as a new entry");
+  assert.ok(await db.collection("journal_entries").findOne({ orgId: ORG_ID, reversalOf: e1.entryId }), "old entry reversed");
+  await voidExpense(ctx, e1.id, "duplicate");
+  assert.equal((await db.collection("expenses").findOne({ _id: e1.id as never }))?.status, "voided");
+  await rejects(voidExpense(ctx, e1.id, "again"), /already/i, "void twice");
+  const old = await posted(5_000, "2026-10-10");
+  await db.collection("periods").updateOne({ orgId: ORG_ID, periodId: "2026-10" }, { $set: { status: "closed" } }, { upsert: true });
+  await rejects(updateExpense(ctx, old.id, { amount: "1", reason: "x" }), /not open/i, "closed period edit");
+  await rejects(voidExpense(ctx, old.id, "x"), /not open/i, "closed period void");
 
   console.log("manual-orders-check: all assertions passed");
 }

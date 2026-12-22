@@ -1,6 +1,6 @@
 "use server";
 
-import { createExpense } from "@delta/db";
+import { createExpense, updateExpense, voidExpense } from "@delta/db";
 import { act, str, type ActionState } from "@/lib/action";
 import { localStore } from "@/lib/files";
 
@@ -19,4 +19,18 @@ export async function addExpense(_: ActionState, fd: FormData) {
     );
     return e.status === "posted" ? "Expense posted" : "Expense submitted for approval";
   }, ["/expenses", "/approvals"]);
+}
+
+export async function editExpense(_: ActionState, fd: FormData) {
+  return act("journal:adjust", async (ctx) => {
+    await updateExpense(ctx, str(fd, "id"), { amount: str(fd, "amount") || undefined, date: str(fd, "date") || undefined, storeId: fd.has("storeId") ? str(fd, "storeId") : undefined, reason: str(fd, "reason") });
+    return "Expense updated; the old posting was reversed and the new one posted";
+  }, ["/expenses", "/dashboard", "/journal"]);
+}
+
+export async function voidExpenseAction(_: ActionState, fd: FormData) {
+  return act("journal:adjust", async (ctx) => {
+    await voidExpense(ctx, str(fd, "id"), str(fd, "reason"));
+    return "Expense voided; the posting was reversed";
+  }, ["/expenses", "/dashboard", "/journal"]);
 }
