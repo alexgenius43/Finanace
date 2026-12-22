@@ -13,7 +13,7 @@ export default async function StatusMappings() {
   const profile = await getCurrentProfile();
   const db = await getDb();
   const unmapped = await db.collection("unmapped_statuses").find({ orgId: ORG_ID, resolved: { $ne: true } }).sort({ count: -1 }).toArray();
-  const can = has(u, "config:propose");
+  const can = has(u, "config:approve");
   return (
     <>
       <PageHeader title="Courier status mappings" description="Provider status text → normalized status. New strings never break anything: they appear here and the shipment keeps its last known status until mapped." />
@@ -40,7 +40,7 @@ export default async function StatusMappings() {
             {can ? (
               <div className="flex flex-wrap items-end gap-3 p-4 sm:px-5">
                 <Field label="Effective from" htmlFor="ef"><Input id="ef" name="effectiveFrom" type="date" defaultValue={`${addMonths(periodIdOf(karachiDate()), 0)}-01`} required /></Field>
-                <Submit size="sm">Create draft with these mappings</Submit>
+                <Submit size="sm">Save mappings</Submit>
               </div>
             ) : null}
           </ActionForm>

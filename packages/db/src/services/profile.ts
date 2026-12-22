@@ -62,6 +62,19 @@ export async function submitDraft(ctx: Ctx, version: number) {
   await audit(ctx, "profile.submit", "agreement_profile", d._id, { status: "draft" }, { status: "pending_approval" });
 }
 
+/** Sole-owner path: the owner activates a draft directly, no second approver. */
+export async function applyDraft(ctx: Ctx, version: number) {
+  requirePerm(ctx, "config:approve");
+  const db = await getDb();
+  const c = db.collection<ProfileDoc>("agreement_profiles");
+  const d = await c.findOne({ orgId: ctx.orgId, version });
+  if (!d || d.status !== "draft" || d.discardedAt) throw new BusinessError("Only drafts can be applied");
+  await c.updateMany({ orgId: d.orgId, status: "active" }, { $set: { status: "superseded" } });
+  await c.updateOne({ _id: d._id }, { $set: { status: "active", activatedAt: new Date() } });
+  await db.collection("unmapped_statuses").updateMany({ orgId: d.orgId, pendingVersion: d.version }, { $set: { resolved: true } });
+  await audit(ctx, "profile.activate", "agreement_profile", d._id, { status: "draft" }, { status: "active", effectiveFrom: d.effectiveFrom });
+}
+
 export async function deleteDraft(ctx: Ctx, version: number) {
   requirePerm(ctx, "config:propose");
   const c = await col();

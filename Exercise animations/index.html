@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exercise animations</title>
+<meta name="theme-color" content="#0b1220">
+<meta name="claude:search" content="A page of looping animated stick figures, one for each exercise in a 60-day full-body gym plan: machines, dumbbells, cardio and core. Each card shows the movement from the side with short form cues, a photo of the gym machine, and a front-and-back body diagram highlighting the muscles worked; and filters switch between Full Body A, Full Body B and conditioning days. Works like an illustrated exercise library or form guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f7fb,#0a1020);--card:light-dark(#ffffff,#121b30);--card2:light-dark(#eef2f8,#19243d);--ink:light-dark(#111827,#f5f7ff);--mut:light-dark(#596579,#aeb8cc);--band:#0b1220;--band2:#111d34;--acc:#ff6b45;--acc2:#ffb45a;--eq:light-dark(#bcc6d5,#405071);--fig:light-dark(#111827,#f6f8ff);--sil:light-dark(#dfe6f0,#273451);--mus:light-dark(#c9d2df,#344564);--line:light-dark(#dfe5ef,#253452);--shadow:0 18px 50px rgba(22,38,70,.10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(circle at 12% 4%,rgba(255,107,69,.12),transparent 25rem),var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+button,input{font:600 15px Barlow,sans-serif}
+button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.06);color:inherit;cursor:pointer;transition:transform .2s ease,background .2s ease,border-color .2s ease}
+button:hover{transform:translateY(-1px);background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.55)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input{width:min(100%,220px);height:44px;padding:0 16px;border:1px solid rgba(255,255,255,.25);border-radius:999px;background:rgba(255,255,255,.09);color:#fff;outline:none}
+input::placeholder{color:#c4cee2}
+input:focus{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(255,180,90,.2)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:relative;isolation:isolate;background:linear-gradient(135deg,var(--band),var(--band2));color:#fff;padding:28px 16px 26px;overflow:hidden}
+header::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,transparent 0 49%,rgba(255,255,255,.05) 50% 50.5%,transparent 51%),linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:auto,28px 28px,28px 28px;mask-image:linear-gradient(90deg,#000,transparent 78%)}
+header::after{content:"";position:absolute;z-index:-1;width:30rem;height:30rem;right:-12rem;top:-16rem;border-radius:50%;background:radial-gradient(circle,rgba(255,107,69,.38),transparent 67%)}
+header .w,main{max-width:1240px;margin:0 auto}
+.eyebrow{display:flex;align-items:center;gap:9px;color:var(--acc2);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.eyebrow::before{content:"";width:28px;height:2px;background:var(--acc2)}
+header h1{max-width:680px;font-size:clamp(42px,7vw,72px);letter-spacing:-.03em;margin-top:10px}
+header p{max-width:62ch;margin:14px 0 0;color:#dfe5ff;font-size:18px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
+.hero-meta span{padding:7px 11px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:rgba(255,255,255,.06);color:#dce4f7;font-size:13px}
+.hero-meta b{color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:9px;margin-top:24px;align-items:center}
+.bar button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc);box-shadow:0 8px 20px rgba(255,107,69,.22)}
+.bar .sp{flex:1}
+.bar .search{margin-left:auto}
+</style>
+<header><div class="w">
+<div class="eyebrow">60-day full-body challenge · movement library</div>
+<h1>Train with a clearer picture.</h1>
+<p>Looping movement demos, gym-machine references, and muscle maps in one quick scan. Use the cues as starting points, then adjust range, load, and pace to your body.</p>
+<div class="hero-meta"><span><b>24</b> movement cards</span><span><b>3</b> weekly sessions</span><span><b>22 Dec 2026</b> research check</span></div>
+<div class="bar" id="filters">
+<button data-f="all" aria-pressed="true">All</button>
+<button data-f="A" aria-pressed="false">Full Body A</button>
+<button data-f="B" aria-pressed="false">Full Body B</button>
+<button data-f="C" aria-pressed="false">Conditioning + core</button>
+<span class="sp"></span>
+<input class="search" id="search" type="search" placeholder="Search an exercise" aria-label="Search exercises">
+<button id="slow" aria-pressed="false">Slow motion</button>
+<button id="pause" aria-pressed="false">Pause</button>
+</div>
+</div></header>
+
+<style>
+.main-intro{display:flex;justify-content:space-between;gap:20px;align-items:end;margin:28px 0 14px}
+.main-intro h2{font-size:clamp(24px,4vw,36px);letter-spacing:-.02em}
+.main-intro p{margin:5px 0 0;color:var(--mut)}
+#result-count{color:var(--acc);font-weight:700;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:18px}
+.card{position:relative;background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:22px;padding:12px 14px 16px;display:flex;flex-direction:column;box-shadow:var(--shadow);overflow:hidden;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.card::before{content:"";height:4px;position:absolute;inset:0 0 auto;background:linear-gradient(90deg,var(--acc),var(--acc2));opacity:.9}
+.card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--acc) 44%,var(--line));box-shadow:0 22px 60px rgba(22,38,70,.15)}
+.card[hidden]{display:none}
+.stage{position:relative;margin:3px 0 4px;border-radius:15px;background:radial-gradient(circle at 50% 35%,rgba(255,107,69,.18),transparent 42%),linear-gradient(145deg,light-dark(#f7f9fc,#17233d),light-dark(#e8edf5,#0e172c));overflow:hidden}
+.stage::after{content:"1 REP · FORM DEMO";position:absolute;right:10px;top:9px;color:var(--mut);font-size:10px;font-weight:700;letter-spacing:.12em}
+.card svg{overflow:visible;width:100%;height:auto;aspect-ratio:5/4;display:block}
+.tag{display:inline-flex;align-self:flex-start;font:700 12px Barlow,sans-serif;letter-spacing:.04em;color:var(--acc);margin-top:10px;padding:5px 9px;border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);border-radius:999px;background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.card h3{font-size:27px;letter-spacing:-.02em;margin-top:7px}
+.cue-label{margin-top:10px;color:var(--ink);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.1em}
+.card ul{list-style:none;margin:7px 0 0;padding:0;color:var(--mut);font-size:15px}
+.card li{display:flex;gap:8px;align-items:flex-start}
+.card li::before{content:"";flex:0 0 6px;width:6px;height:6px;margin-top:9px;border-radius:50%;background:var(--acc)}
+.card li+li{margin-top:5px}
+.duo{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;margin-top:16px;align-items:center;padding-top:12px;border-top:1px solid var(--line)}
+figure{margin:0}figure img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;display:block;background:var(--sil);filter:saturate(.82) contrast(1.04)}
+figcaption{font-size:12px;color:var(--mut);margin-top:5px;line-height:1.3}
+.np div{aspect-ratio:3/4;border:1px dashed var(--eq);border-radius:12px;display:flex;align-items:center;padding:12px;font-size:13px;color:var(--mut);line-height:1.35;background:rgba(255,255,255,.03)}
+.bd{width:100%;height:auto;display:block}.bd .lb{font:600 10px Barlow,sans-serif;fill:var(--mut)}
+.ms{font-size:13px;line-height:1.45;margin-top:10px;padding:9px 11px;border-radius:10px;background:color-mix(in srgb,var(--card2) 75%,transparent)}.ms b{color:var(--ink)}.ms span{color:var(--mut)}
+.research{margin-top:28px;padding:18px 20px;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--shadow)}
+.research summary{cursor:pointer;font-weight:700;font-size:17px}.research summary::marker{color:var(--acc)}
+.research p{color:var(--mut);max-width:80ch;margin:10px 0 0}.research-links{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}.research a{color:var(--ink);font-size:13px;text-decoration:none;padding:7px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card2)}.research a:hover{color:var(--acc);border-color:var(--acc)}
+.note{color:var(--mut);font-size:14px;margin-top:18px;max-width:78ch}
+@media(max-width:640px){header{padding-top:22px}.bar .sp{display:none}.bar .search{order:5;width:100%}.main-intro{align-items:start;flex-direction:column;gap:4px}.grid{grid-template-columns:1fr}.card:hover{transform:none}}
+</style>
+<main>
+<div class="main-intro"><div><h2>Pick a movement. Make it yours.</h2><p>Filter the plan, then start with the cleanest version you can control.</p></div><div id="result-count" aria-live="polite">24 shown</div></div>
+<div class="grid" id="grid"></div>
+<details class="research"><summary>Research check · what changed</summary><p>The library now favors scalable cues over one-size-fits-all numbers: start with a controllable load and range, build gradually, and keep all major muscle groups in the week. Muscle maps are educational approximations, not direct measurements of activation. Sharp pain, dizziness, or symptoms that feel unusual are reasons to stop and get qualified advice.</p><div class="research-links"><a href="https://www.who.int/europe/news-room/fact-sheets/item/physical-activity" target="_blank" rel="noreferrer">WHO · activity guidance</a><a href="https://odphp.health.gov/sites/default/files/2019-09/Physical_Activity_Guidelines_2nd_edition.pdf" target="_blank" rel="noreferrer">U.S. guidelines · strength training</a><a href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noreferrer">ACSM · 2026 update</a><a href="https://www.acefitness.org/resources/everyone/exercise-library/154/seated-leg-press/" target="_blank" rel="noreferrer">ACE · leg press technique</a></div></details>
+<p class="note">These simplified figures show movement direction, not exact joint angles. Machine geometry and seat height vary, so use the sticker/manual and ask a qualified trainer when you are unsure.</p>
+</main>
+
+<script>
+{
+const R=Math.PI/180;
+const pt=(p,a,l)=>[p[0]+l*Math.cos(a*R),p[1]+l*Math.sin(a*R)];
+function ik(P,T,a,b,bend){
+  const dx=T[0]-P[0],dy=T[1]-P[1];
+  let d=Math.hypot(dx,dy);d=Math.max(Math.abs(a-b)+.01,Math.min(a+b-.01,d));
+  const base=Math.atan2(dy,dx),al=Math.acos((a*a+d*d-b*b)/(2*a*d)),ang=base+bend*al;
+  const J=[P[0]+a*Math.cos(ang),P[1]+a*Math.sin(ang)];
+  const a2=Math.atan2(T[1]-J[1],T[0]-J[0]);
+  return [J,[J[0]+b*Math.cos(a2),J[1]+b*Math.sin(a2)]];
+}
+const lerp=(a,b,s)=>a+(b-a)*s;
+function mix(A,B,s){const o={};for(const k in A){const a=A[k],b=B[k];o[k]=Array.isArray(a)?[lerp(a[0],b[0],s),lerp(a[1],b[1],s)]:(typeof a=="number"?lerp(a,b,s):a)}return o}
+const ease=p=>(1-Math.cos(2*Math.PI*p))/2;
+const ab=(A,B)=>p=>mix(A,B,ease(p));
+const S=p=>Math.sin(2*Math.PI*p),C=p=>Math.cos(2*Math.PI*p);
+
+function solve(q){
+  const j={hip:q.hip};
+  j.sh=pt(q.hip,q.t,45);j.head=pt(j.sh,q.t,13);
+  const eb=q.eb??1,kb=q.kb??-1;
+  [j.el,j.ha]=ik(j.sh,q.hand,26,24,eb);
+  [j.kn,j.an]=ik(q.hip,q.ankle,36,34,kb);
+  j.toe=pt(j.an,q.fa??0,10);
+  if(q.hand2)[j.el2,j.ha2]=ik(j.sh,q.hand2,26,24,q.eb2??eb);
+  if(q.ankle2){[j.kn2,j.an2]=ik(q.hip,q.ankle2,36,34,q.kb2??kb);j.toe2=pt(j.an2,q.fa2??q.fa??0,10)}
+  return j;
+}
+const P=a=>a[0].toFixed(1)+","+a[1].toFixed(1);
+const pl=(pts,c,w,o)=>`<polyline points="${pts.map(P).join(" ")}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${o?` opacity="${o}"`:""}/>`;
+const ln=(a,b,c="var(--eq)",w=5)=>pl([a,b],c,w);
+const ci=(p,r,c="var(--eq)")=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r}" fill="${c}"/>`;
+const F="var(--fig)",A="var(--acc)";
+function figure(j){
+  let s="";
+  if(j.kn2)s+=pl([j.hip,j.kn2,j.an2,j.toe2],F,6,.35);
+  if(j.el2)s+=pl([j.sh,j.el2,j.ha2],F,5,.35);
+  s+=pl([j.hip,j.sh],F,8);
+  s+=pl([j.hip,j.kn,j.an,j.toe],F,6.5);
+  s+=pl([j.sh,j.el,j.ha],F,5.5);
+  s+=ci(j.head,8.5,F);
+  return s;
+}
+const db=(p,c=A)=>ln([p[0]-6,p[1]],[p[0]+6,p[1]],c,4)+ci([p[0]-7,p[1]],3.5,c)+ci([p[0]+7,p[1]],3.5,c);
+const grip=(p,c=A)=>ci(p,4,c);
+const floor=`<line x1="0" y1="150" x2="200" y2="150" stroke="var(--eq)" stroke-width="2"/>`;
+
+const EX=[
+{n:"Leg press",g:"A",c:["Feet comfortable and heels flat on the platform","Lower only as far as your back stays supported; ~90° is a guide","Drive through the mid-foot; finish without snapping the knees straight"],
+ eq:ln([62,120],[30,84],"var(--eq)",8)+ln([58,122],[90,122],"var(--eq)",7)+ln([66,124],[66,150])+ln([96,112],[180,44],"var(--eq)",3)+ln([150,70],[150,150])+ln([86,150],[180,150],"var(--eq)",4),
+ pose:ab({hip:[72,114],t:-132,hand:[82,120],ankle:[108,82],fa:-112,eb:1},{hip:[72,114],t:-132,hand:[82,120],ankle:[126,68],fa:-112,eb:1}),
+ x:j=>{const a=j.an,d=-38;return ln(pt(a,d-90+180,-16),pt(a,d+90,-16),A,6)+ci(pt(a,d,14),9,A)}},
+{n:"Chest press machine",g:"A",c:["Handles at mid-chest height","Shoulder blades pressed into the pad","Push out, then return slowly over 2 seconds"],
+ eq:ln([70,118],[62,58],"var(--eq)",8)+ln([58,118],[94,118],"var(--eq)",7)+ln([60,118],[60,150])+ln([60,58],[60,26]),
+ pose:ab({hip:[78,112],t:-95,hand:[84,76],ankle:[114,146],eb:1},{hip:[78,112],t:-95,hand:[124,72],ankle:[114,146],eb:1}),
+ x:j=>pl([[60,28],[j.ha[0]-4,j.ha[1]-10],j.ha],A,3)+grip(j.ha)},
+{n:"Lat pulldown",g:"A",c:["Thighs locked under the pads","Pull the bar to your upper chest, elbows down and back","No swinging; control the bar back up"],
+ eq:ln([60,4],[60,150],"var(--eq)",4)+ln([60,6],[100,6],"var(--eq)",4)+ln([78,120],[108,120],"var(--eq)",7)+ln([92,120],[92,150]),
+ pose:ab({hip:[92,116],t:-90,hand:[97,22],ankle:[126,146],eb:1},{hip:[92,116],t:-90,hand:[100,70],ankle:[126,146],eb:1}),
+ x:j=>ln([97,6],j.ha,"var(--eq)",2)+ln([j.ha[0]-20,j.ha[1]],[j.ha[0]+20,j.ha[1]],A,5)+ln([j.kn[0]-8,j.kn[1]-8],[j.kn[0]+8,j.kn[1]-8],"var(--eq)",7)},
+{n:"Seated leg curl",g:"A",c:["Knees in line with the machine's pivot","Curl down fully","Let it come back up slowly"],
+ eq:ln([66,110],[58,58],"var(--eq)",8)+ln([58,110],[104,110],"var(--eq)",7)+ln([70,110],[70,150])+ln([100,96],[124,96],"var(--eq)",7)+ci([114,104],3,"var(--eq)"),
+ pose:ab({hip:[78,104],t:-100,hand:[94,108],ankle:[146,112],eb:1},{hip:[78,104],t:-100,hand:[94,108],ankle:[108,136],eb:1}),
+ x:j=>ci([j.an[0]+1,j.an[1]+6],6,A)},
+{n:"Shoulder press machine",g:"A",c:["Back flat on the pad","Press up without locking your elbows","Lower the handles to chin height"],
+ eq:ln([70,118],[64,36],"var(--eq)",8)+ln([58,118],[94,118],"var(--eq)",7)+ln([60,118],[60,150]),
+ pose:ab({hip:[78,112],t:-92,hand:[92,60],ankle:[114,146],eb:1},{hip:[78,112],t:-92,hand:[88,16],ankle:[114,146],eb:1}),
+ x:j=>ln([j.ha[0]-7,j.ha[1]],[j.ha[0]+7,j.ha[1]],A,5)},
+{n:"V-triceps press",g:"A",c:["Sit tall, elbows close to your sides","Only your forearms move","Straighten fully, then come up slowly"],
+ eq:ln([70,118],[64,56],"var(--eq)",8)+ln([58,118],[94,118],"var(--eq)",7)+ln([60,118],[60,150]),
+ pose:ab({hip:[78,112],t:-90,hand:[88,82],ankle:[114,146],eb:1},{hip:[78,112],t:-90,hand:[84,118],ankle:[114,146],eb:1}),
+ x:j=>grip(j.ha)+ln(j.ha,[j.ha[0]+16,j.ha[1]-4],A,3)},
+{n:"Incline push-up",g:"A",c:["Hands on the Smith bar; keep a straight line from head to heels","Lower your chest with control","Use a lower bar only when you can keep the same clean line"],
+ eq:ln([150,20],[150,150],"var(--eq)",3)+ln([166,20],[166,150],"var(--eq)",3)+ci([158,133],4,A),
+ pose:ab({hip:[97.8,111.1],t:-28,hand:[158,133],ankle:[36,144],eb:-1},{hip:[102.6,122.4],t:-18,hand:[158,133],ankle:[36,144],eb:-1}),
+ x:()=>""},
+{n:"Plank",g:"A",c:["Elbows under your shoulders","Squeeze your glutes and belly","Hips level; don't let them sag"],
+ eq:"",
+ pose:ab({hip:[108.9,131.8],t:-6,hand:[178,147],ankle:[40,144],eb:1,fa:20},{hip:[108.9,130.5],t:-5,hand:[178,147],ankle:[40,144],eb:1,fa:20}),
+ x:()=>""},
+{n:"Smith machine squat",g:"B",c:["Feet where you can keep your whole foot grounded","Sit down only as deep as you can control with a neutral torso","Keep the chest tall; let knees track comfortably over toes"],
+ eq:ln([40,10],[40,150],"var(--eq)",3)+ln([170,10],[170,150],"var(--eq)",3),
+ pose:ab({hip:[100,78],t:-90,hand:[93,30],ankle:[108,146],eb:-1},{hip:[82,114],t:-55,hand:[100,74],ankle:[108,146],eb:-1}),
+ x:j=>ln([40,j.sh[1]-3],[170,j.sh[1]-3],A,4)},
+{n:"Goblet squat",g:"B",c:["Hold one dumbbell upright at your chest","Sit down between your heels","Elbows inside your knees at the bottom; push up"],
+ eq:"",
+ pose:ab({hip:[100,78],t:-90,hand:[114,44],ankle:[108,146],eb:1},{hip:[82,114],t:-62,hand:[118,88],ankle:[108,146],eb:1}),
+ x:j=>`<rect x="${(j.ha[0]-3).toFixed(1)}" y="${(j.ha[1]-9).toFixed(1)}" width="7" height="18" rx="3" fill="${A}"/>`},
+{n:"Seated cable row",g:"B",c:["Sit tall with a slight knee bend","Pull the handle to your belly button","Squeeze your shoulder blades; don't lean far back"],
+ eq:ln([40,134],[140,134],"var(--eq)",7)+ln([138,108],[138,140],"var(--eq)",5)+ln([178,60],[178,150],"var(--eq)",4)+ln([60,134],[60,150])+ln([120,134],[120,150]),
+ pose:ab({hip:[70,128],t:-80,hand:[124,92],ankle:[132,124],eb:1},{hip:[70,128],t:-95,hand:[84,100],ankle:[132,124],eb:1}),
+ x:j=>ln(j.ha,[178,100],"var(--eq)",2)+grip(j.ha)},
+{n:"Incline dumbbell press",g:"B",c:["Set a comfortable incline; choose a load you can control","Lower toward the sides of your chest without forcing depth","Press up and slightly in"],
+ eq:ln([92,124],[30,88],"var(--eq)",8)+ln([78,126],[104,126],"var(--eq)",6)+ln([88,126],[88,150])+ln([40,96],[40,150]),
+ pose:ab({hip:[82,118],t:-148,hand:[60,48],ankle:[106,146],eb:1},{hip:[82,118],t:-148,hand:[58,80],ankle:[106,146],eb:1}),
+ x:j=>db(j.ha)},
+{n:"Assisted pull-up",g:"B",c:["Kneel on the pad; use plenty of assistance at first","Pull your chest toward the bar","Lower slowly; reduce assistance as you get stronger"],
+ eq:ln([66,8],[66,150],"var(--eq)",4)+ln([150,8],[150,150],"var(--eq)",4)+ln([60,22],[156,22],"var(--eq)",5),
+ pose:ab({hip:[102,114],t:-90,hand:[108,22],ankle:[72,150],eb:1},{hip:[98,82],t:-90,hand:[108,22],ankle:[68,118],eb:1}),
+ x:j=>ln([j.kn[0]-26,j.kn[1]+6],[j.kn[0]+6,j.kn[1]+6],A,6)+ln([j.kn[0]-10,j.kn[1]+6],[66,150],"var(--eq)",2)},
+{n:"Leg extension",g:"B",c:["Knees lined up with the pivot","Lift until your legs are straight","Pause 1 second at the top, lower slowly"],
+ eq:ln([66,110],[60,58],"var(--eq)",8)+ln([58,110],[110,110],"var(--eq)",7)+ln([72,110],[72,150])+ci([114,108],3,"var(--eq)"),
+ pose:ab({hip:[78,104],t:-95,hand:[88,110],ankle:[110,140],eb:1},{hip:[78,104],t:-95,hand:[88,110],ankle:[148,100],eb:1}),
+ x:j=>ci([j.an[0]+5,j.an[1]-3],6,A)},
+{n:"Rear delt fly",g:"B",front:true,c:["Sit facing the pad, chest against it","Arms slightly bent; open wide, leading with the elbows","Light weight, slow return"]},
+{n:"Dumbbell biceps curl",g:"B",c:["Stand tall, elbows pinned to your sides","Curl up without swinging","Lower over 2 seconds"],
+ eq:"",
+ pose:ab({hip:[100,78],t:-90,hand:[103,82],ankle:[103,146],eb:1},{hip:[100,78],t:-90,hand:[116,40],ankle:[103,146],eb:1}),
+ x:j=>db(j.ha)},
+{n:"Standing calf raise",g:"B",c:["Balls of your feet on the edge","Rise all the way up and pause","Let your heels sink low"],
+ eq:`<rect x="106" y="140" width="34" height="10" rx="2" fill="var(--eq)"/>`+ln([150,10],[150,150],"var(--eq)",4),
+ pose:ab({hip:[100,74],t:-90,hand:[110,26],ankle:[102,142],fa:-12,eb:-1},{hip:[100,62],t:-90,hand:[110,14],ankle:[102,130],fa:50,eb:-1}),
+ x:j=>ln([j.sh[0]-6,j.sh[1]-6],[150,j.sh[1]-6],A,6)},
+{n:"Cable crunch",g:"B",c:["Kneel facing the machine, rope beside your head","Hips stay still","Curl your chest toward your knees with your abs"],
+ eq:ln([176,6],[176,150],"var(--eq)",4)+ci([170,10],4,"var(--eq)"),
+ pose:ab({hip:[100,108],t:-80,hand:[118,56],ankle:[62,146],eb:1,fa:180},{hip:[100,108],t:5,hand:[150,104],ankle:[62,146],eb:1,fa:180}),
+ x:j=>ln(j.ha,[170,10],"var(--eq)",2)+grip(j.ha)},
+{n:"Battle rope waves",g:"C",c:["Feet shoulder-width, knees bent, hips back","Chest up, back straight","Whip your arms up and down fast, alternating"],
+ eq:ln([190,136],[190,150],"var(--eq)",6),
+ pose:p=>({hip:[86,98],t:-70,hand:[128,86+14*S(2*p)],hand2:[128,86-14*S(2*p)],ankle:[100,146],ankle2:[74,146],eb:1}),
+ x:(j,p)=>{let w="";for(const [h,ph] of [[j.ha,0],[j.ha2,.5]]){const pts=[];for(let i=0;i<=20;i++){const u=i/20;pts.push([lerp(h[0],190,u),lerp(h[1],140,u)+(1-u)*12*Math.sin(2*Math.PI*(u*1.6-2*p+ph))])}w+=pl(pts,A,3,ph?.45:0)}return w}},
+{n:"Stair climber",g:"C",c:["Stand tall; use the rails only for light balance","Step with your whole foot","Start with short, comfortable bouts and build gradually"],
+ eq:pl([[60,150],[60,136],[84,136],[84,122],[108,122],[108,108],[132,108],[132,94],[156,94]],"var(--eq)",3)+ln([150,60],[150,150],"var(--eq)",4)+ln([126,84],[150,84],"var(--eq)",4),
+ pose:p=>{const u=Math.max(0,S(p)),v=Math.max(0,-S(p));return{hip:[90,82-4*Math.abs(S(p))],t:-84,hand:[128,84],ankle:[96+8*u,136-14*u],ankle2:[96+8*v,136-14*v],eb:1}},
+ x:()=>""},
+{n:"Exercise bike",g:"C",c:["Set the seat so the knee stays slightly bent at the bottom","Keep a relaxed grip and a comfortable torso angle","Alternate easy and harder efforts only if you can stay controlled"],
+ eq:ln([84,96],[100,128],"var(--eq)",4)+ln([100,128],[132,78],"var(--eq)",4)+ln([128,74],[140,70],"var(--eq)",5)+ln([74,96],[94,96],"var(--eq)",6)+`<circle cx="100" cy="128" r="16" fill="none" stroke="var(--eq)" stroke-width="2"/>`+ln([70,150],[150,150],"var(--eq)",5)+ln([100,128],[100,150],"var(--eq)",4),
+ pose:p=>({hip:[84,90],t:-72,hand:[134,72],ankle:[100+15*C(p),128+15*S(p)],ankle2:[100-15*C(p),128-15*S(p)],eb:1}),
+ x:j=>ln(j.an,j.an2,A,3)},
+{n:"Incline treadmill walk",g:"C",c:["Choose a pace and incline that let you walk tall","Use the rails only for balance, not to unload your body","Swing your arms naturally"],
+ eq:ln([30,150],[176,138],"var(--eq)",6)+ln([170,138],[176,70],"var(--eq)",4)+ln([160,80],[176,72],"var(--eq)",4),
+ pose:p=>({hip:[100+2,76-2*Math.abs(C(p))],t:-88,hand:[100+20*S(p),124],hand2:[100-20*S(p),124],ankle:[100+20*S(p),143-6*Math.max(0,C(p))],ankle2:[100-20*S(p),143-6*Math.max(0,-C(p))],eb:-1}),
+ x:()=>""},
+{n:"Dead bug",g:"C",c:["Lower back pressed into the floor","Lower the opposite arm and leg slowly","Breathe out as you extend"],
+ eq:"",
+ pose:p=>{const a=ease(Math.min(p*2,1)*.5+(p<.5?0:0))*(p<.5?1:0),b=p<.5?0:ease((p-.5));const s1=p<.5?ease(p):0,s2=p>=.5?ease(p-.5):0;return{hip:[112,140],t:180,hand:[lerp(66,20,s1),lerp(92,134,s1)],hand2:[lerp(68,22,s2),lerp(92,134,s2)],ankle:[lerp(146,180,s2),lerp(106,128,s2)],ankle2:[lerp(146,180,s1),lerp(106,128,s1)],eb:1,kb:-1,fa:-90,fa2:-90}},
+ x:()=>""},
+{n:"Hanging knee raise",g:"C",c:["Straight arms on the dip handles","Bring your knees up to hip height","Lower slowly; don't swing"],
+ eq:ln([90,40],[90,150],"var(--eq)",4)+ln([90,80],[124,80],"var(--eq)",5),
+ pose:ab({hip:[108,74],t:-90,hand:[112,80],ankle:[104,143],eb:1,fa:60},{hip:[108,74],t:-90,hand:[112,80],ankle:[138,98],eb:1,fa:20}),
+ x:j=>grip(j.ha)}
+];
+
+function frontFly(p){
+  const th=lerp(18,86,ease(p))*R,L=46,y=50;
+  const lx=84-L*Math.sin(th),rx=116+L*Math.sin(th),dy=6*Math.cos(th);
+  let s=`<rect x="88" y="36" width="24" height="56" rx="6" fill="var(--eq)" opacity=".6"/>`+ln([70,104],[130,104],"var(--eq)",7)+ln([100,104],[100,150]);
+  s+=pl([[100,42],[100,98]],F,9)+pl([[84,46],[116,46]],F,7);
+  s+=pl([[92,98],[92,110],[90,146]],F,6.5)+pl([[108,98],[108,110],[110,146]],F,6.5);
+  s+=pl([[84,46],[lx+ (84-lx)*.45,y+dy],[lx,y+dy+2]],F,5.5)+pl([[116,46],[rx-(rx-116)*.45,y+dy],[rx,y+dy+2]],F,5.5);
+  s+=grip([lx,y+dy+2])+grip([rx,y+dy+2])+ci([100,28],8.5,F);
+  s+=`<text x="100" y="12" text-anchor="middle" font-size="9" fill="var(--mut)" font-family="Barlow">front view</text>`;
+  return s;
+}
+
+const INFO={
+"Leg press":["legpress",["quads","glutes"],["hams","calves"]],
+"Chest press machine":[null,["chest"],["fdelt","triceps"]],
+"Lat pulldown":["latpull",["lats"],["biceps","upback","rdelt"]],
+"Seated leg curl":["legcurl",["hams"],["calves"]],
+"Shoulder press machine":["shoulder",["fdelt"],["triceps","traps"]],
+"V-triceps press":["vtri",["triceps"],["chest","fdelt"]],
+"Incline push-up":["smith",["chest"],["triceps","fdelt","abs"]],
+"Plank":[null,["abs"],["obliques","fdelt","glutes"]],
+"Smith machine squat":["smith",["quads","glutes"],["hams","lowback","abs"]],
+"Goblet squat":["dumbbells",["quads","glutes"],["abs","upback","hams"]],
+"Seated cable row":["cablerow",["upback","lats"],["biceps","rdelt"]],
+"Incline dumbbell press":["bench",["chest","fdelt"],["triceps"]],
+"Assisted pull-up":["assist",["lats"],["biceps","upback","forearms"]],
+"Leg extension":["legext",["quads"],[]],
+"Rear delt fly":["reardelt",["rdelt"],["upback","traps"]],
+"Dumbbell biceps curl":["dumbbells",["biceps"],["forearms"]],
+"Standing calf raise":["calf",["calves"],[]],
+"Cable crunch":["cable",["abs"],["obliques"]],
+"Battle rope waves":[null,["fdelt","abs"],["forearms","biceps","triceps","glutes"]],
+"Stair climber":[null,["quads","glutes"],["calves","hams"]],
+"Exercise bike":[null,["quads"],["hams","glutes","calves"]],
+"Incline treadmill walk":[null,["glutes","calves"],["quads","hams"]],
+"Dead bug":[null,["abs"],["obliques"]],
+"Hanging knee raise":["assist",["abs"],["obliques","forearms"]]
+};
+const NAME={chest:"Chest",fdelt:"Shoulders",rdelt:"Rear shoulders",biceps:"Biceps",triceps:"Triceps",forearms:"Forearms",abs:"Abs",obliques:"Obliques",quads:"Quads (front thigh)",hams:"Hamstrings (back thigh)",glutes:"Glutes",calves:"Calves",lats:"Lats (side back)",upback:"Upper back",traps:"Traps",lowback:"Lower back"};
+const NOPIC={"Chest press machine":"Not clearly filmed in your video. Look for a seated machine with handles at chest height and a \"Chest press\" sticker.","Plank":"No machine: use a mat in the stretching area.","Dead bug":"No machine: use a mat.","Battle rope waves":"Your gym's heavy battle rope, anchored to a post.","Stair climber":"Your gym's stair climber (auto step machine).","Exercise bike":"Any upright exercise bike.","Incline treadmill walk":"Any treadmill with an incline setting."};
+const PIC={legpress:"Plate-loaded leg press",latpull:"Nautilus lat pulldown",legcurl:"Star Trac seated leg curl",shoulder:"Hammer Strength shoulder press",vtri:"Nautilus V-triceps press",smith:"Smith machine",dumbbells:"Dumbbell rack",cablerow:"Seated cable row (footplates + bench)",bench:"Adjustable bench + dumbbells",assist:"Assisted pull-up / dip machine",legext:"Star Trac leg extension",reardelt:"Hammer Strength pec fly / rear delt",calf:"Standing calf raise machine",cable:"Cable tower (rope attachment)"};
+function body(pr,se){
+  const fill=k=>pr.includes(k)?`fill="${A}"`:se.includes(k)?`fill="${A}" fill-opacity=".38"`:`fill="var(--mus)"`;
+  const sil=cx=>`<g fill="var(--sil)"><circle cx="${cx}" cy="13" r="8.5"/><rect x="${cx-4}" y="20" width="8" height="7"/><rect x="${cx-19}" y="25" width="38" height="52" rx="10"/><rect x="${cx-17}" y="70" width="34" height="20" rx="6"/><rect x="${cx-30}" y="27" width="10" height="32" rx="5"/><rect x="${cx+20}" y="27" width="10" height="32" rx="5"/><rect x="${cx-31}" y="56" width="8" height="30" rx="4"/><rect x="${cx+23}" y="56" width="8" height="30" rx="4"/><rect x="${cx-16}" y="86" width="14" height="44" rx="6"/><rect x="${cx+2}" y="86" width="14" height="44" rx="6"/><rect x="${cx-15}" y="128" width="11" height="34" rx="5"/><rect x="${cx+4}" y="128" width="11" height="34" rx="5"/></g>`;
+  const pair=(k,x,y,rx,ry,cx)=>`<ellipse ${fill(k)} cx="${cx-x}" cy="${y}" rx="${rx}" ry="${ry}"/><ellipse ${fill(k)} cx="${cx+x}" cy="${y}" rx="${rx}" ry="${ry}"/>`;
+  const f=45,b=135;
+  let s=sil(f)+sil(b);
+  s+=pair("fdelt",21,32,6.5,6,f)+pair("chest",8.5,39,8.5,6.5,f)+pair("biceps",25,45,3.8,9,f)+pair("forearms",27,70,3.3,11,f)+`<rect ${fill("abs")} x="${f-6.5}" y="48" width="13" height="25" rx="4"/>`+pair("obliques",13.5,59,3.4,10,f)+pair("quads",9,106,6.3,17,f);
+  s+=`<path ${fill("traps")} d="M${b-12} 28 L${b} 22 L${b+12} 28 L${b} 44 Z"/>`+pair("rdelt",21,32,6.5,6,b)+pair("triceps",25,45,3.8,9,b)+`<ellipse ${fill("upback")} cx="${b}" cy="44" rx="7" ry="6"/>`+pair("lats",12,54,5.5,12,b)+`<rect ${fill("lowback")} x="${b-5.5}" y="60" width="11" height="12" rx="3"/>`+pair("glutes",8,82,7.5,7.5,b)+pair("hams",9,107,6,15,b)+pair("calves",9.5,140,4.8,11,b);
+  s+=`<text x="45" y="172" text-anchor="middle" class="lb">Front</text><text x="135" y="172" text-anchor="middle" class="lb">Back</text>`;
+  return `<svg viewBox="12 2 156 174" class="bd" role="img" aria-label="Muscles worked">${s}</svg>`;
+}
+function extra(e){
+  const [img,pr,se]=INFO[e.n];
+  const pic=img?`<figure><img src="img/${img}.jpg" alt="${PIC[img]} in your gym" loading="lazy"><figcaption>${PIC[img]} · from your video</figcaption></figure>`:`<figure class="np"><div>${NOPIC[e.n]||""}</div></figure>`;
+  const ms=`<div class="ms"><b>Main:</b> ${pr.map(k=>NAME[k]).join(", ")}${se.length?`<br><span>Also: ${se.map(k=>NAME[k]).join(", ")}</span>`:""}</div>`;
+  return `<div class="duo">${pic}${body(pr,se)}</div>${ms}`;
+}
+const grp={A:"Full Body A · Mon & Thu",B:"Full Body B · Tue & Fri",C:"Conditioning + core · Wed & Sat"};
+const grid=document.getElementById("grid");
+grid.innerHTML=EX.map((e,i)=>`<article class="card" data-g="${e.g}" data-name="${e.n.toLowerCase()}"><div class="stage"><svg viewBox="0 0 200 160" role="img" aria-label="Animated figure doing ${e.n}"><g>${floor}${e.eq||""}</g><g id="m${i}"></g></svg></div><div class="tag">${grp[e.g]}</div><h3>${e.n}</h3><div class="cue-label">Form cues</div><ul>${e.c.map(c=>`<li>${c}</li>`).join("")}</ul>${extra(e)}</article>`).join("");
+
+const nodes=EX.map((e,i)=>document.getElementById("m"+i));
+const vis=new Set();
+const io=new IntersectionObserver(es=>es.forEach(en=>{const i=+en.target.dataset.i;en.isIntersecting?vis.add(i):vis.delete(i)}));
+document.querySelectorAll(".card").forEach((c,i)=>{c.dataset.i=i;io.observe(c)});
+
+function draw(i,p){
+  const e=EX[i];
+  if(e.front){nodes[i].innerHTML=frontFly(p);return}
+  const j=solve(e.pose(p));
+  nodes[i].innerHTML=(e.x?e.x(j,p):"")+figure(j);
+}
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let paused=reduce,slow=false,t=0,last=performance.now();
+EX.forEach((e,i)=>draw(i,.25));
+function loop(now){
+  const dt=(now-last)/1000;last=now;
+  if(!paused){t+=dt*(slow?.4:1);vis.forEach(i=>draw(i,(t/3.2+i*.13)%1))}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+const pb=document.getElementById("pause"),sb=document.getElementById("slow");
+pb.textContent=paused?"Play":"Pause";
+pb.addEventListener("click",()=>{paused=!paused;pb.textContent=paused?"Play":"Pause";pb.setAttribute("aria-pressed",paused)});
+sb.addEventListener("click",()=>{slow=!slow;sb.setAttribute("aria-pressed",slow)});
+document.getElementById("filters").addEventListener("click",ev=>{
+  const b=ev.target.closest("[data-f]");if(!b)return;
+  document.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  const f=b.dataset.f;
+  filterCards(f,document.getElementById("search").value);
+});
+function filterCards(f,query){
+  const q=(query||"").trim().toLowerCase();let shown=0;
+  document.querySelectorAll(".card").forEach(c=>{const ok=(f=="all"||c.dataset.g==f)&&(!q||c.dataset.name.includes(q));c.hidden=!ok;if(ok)shown++});
+  document.getElementById("result-count").textContent=`${shown} shown`;
+}
+document.getElementById("search").addEventListener("input",()=>{
+  const active=document.querySelector("[data-f][aria-pressed=true]");
+  filterCards(active?.dataset.f||"all",document.getElementById("search").value);
+});
+}
+</script>
+</body>
+</html>

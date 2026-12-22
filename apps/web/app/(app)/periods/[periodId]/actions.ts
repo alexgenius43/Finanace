@@ -57,6 +57,6 @@ export async function correction(_: ActionState, fd: FormData) {
       return { accountId, debitMinor: d ? parsePKR(d) : 0, creditMinor: c ? parsePKR(c) : 0 };
     });
     await requestCorrection(ctx, { periodId: str(fd, "periodId"), reason: str(fd, "reason"), memo: str(fd, "memo"), lines });
-    return "Correction submitted for owner + MD approval";
+    return "Correction submitted for approval";
   }, [...paths(fd), "/approvals"]);
 }

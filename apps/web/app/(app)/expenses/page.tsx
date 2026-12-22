@@ -50,13 +50,13 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                 </div>
                 <Field label="Payee" htmlFor="payee"><Input id="payee" name="payee" required /></Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Store" htmlFor="store" hint="Required for ads, COGS, delivery, returns and fees"><Select id="store" name="storeId"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select></Field>
+                  <Field label="Store / Channel" htmlFor="store" hint="Required for ads, COGS, delivery, returns and fees. Add channels under Configuration → Channels."><Select id="store" name="storeId"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select></Field>
                   <Field label="Paid from" htmlFor="paidFrom"><Select id="paidFrom" name="paidFrom"><option value="bank">Bank</option><option value="cash">Cash</option><option value="accounts_payable">Unpaid (payable)</option><option value="card_payable">Card</option></Select></Field>
                 </div>
                 <Field label="Memo" htmlFor="memo"><Input id="memo" name="memo" /></Field>
                 <Field label="Receipts" htmlFor="receipts" hint="JPG, PNG, PDF · max 10 MB each"><Input id="receipts" name="receipts" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" className="py-1.5" /></Field>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="recurring" className="size-4" /> New recurring cost (needs both partners)</label>
-                <Notice>A partner&apos;s personal income tax is never a venture expense and will be rejected.</Notice>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="recurring" className="size-4" /> New recurring cost (needs approval)</label>
+                <Notice>Your personal income tax is never a venture expense and will be rejected.</Notice>
                 <Submit>Submit expense</Submit>
               </ActionForm>
             </CardBody>
@@ -88,7 +88,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                               <input type="hidden" name="id" value={String(e._id)} />
                               <Input name="amount" inputMode="decimal" placeholder={`Amount (now ${e.amountMinor / 100})`} aria-label="New amount" />
                               <Input name="date" type="date" defaultValue={e.date} aria-label="Date" />
-                              <Select name="storeId" defaultValue={e.storeId ?? ""} aria-label="Store"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select>
+                              <Select name="storeId" defaultValue={e.storeId ?? ""} aria-label="Store / Channel"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select>
                               <Input name="reason" placeholder="Reason (required)" required aria-label="Reason" />
                               <Submit variant="outline">Save change</Submit>
                             </ActionForm>

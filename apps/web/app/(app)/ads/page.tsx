@@ -36,7 +36,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
 
   return (
     <>
-      <PageHeader title="Ads" description="Meta spend by campaign, recorded against the store that incurred it. PKR, paid by card: daily spend credits card payable; card bills debit it." />
+      <PageHeader title="Ads" description="Meta spend by campaign, recorded against the store or channel that incurred it. PKR, paid by card: daily spend credits card payable; card bills debit it." />
       <FilterBar>
         <FInput name="from" label="From" type="date" value={from} />
         <FInput name="to" label="To" type="date" value={to} />
@@ -77,7 +77,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
         <Card className="lg:col-span-2">
           <CardHeader title="Spend by campaign" description="ROAS is Meta-attributed and informational only; profit uses delivered and settled revenue." />
           <Table>
-            <thead><tr><Th>Campaign</Th><Th>Store</Th><Th>Allocation</Th><Th align="right">Spend</Th><Th align="right">Purchases (Meta)</Th><Th align="right">ROAS (Meta)</Th></tr></thead>
+            <thead><tr><Th>Campaign</Th><Th>Store / Channel</Th><Th>Allocation</Th><Th align="right">Spend</Th><Th align="right">Purchases (Meta)</Th><Th align="right">ROAS (Meta)</Th></tr></thead>
             <tbody>
               {byCampaign.map((c) => (
                 <tr key={c._id.a + c._id.c}>
@@ -107,15 +107,15 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
 
       {canEdit ? (
         <Card className="mt-4">
-          <CardHeader title="Add ad spend by hand" description="For spend that is not synced from Meta (WhatsApp / social campaigns, boosts, agencies). A store is required." />
+          <CardHeader title="Add ad spend by hand" description="For spend that is not synced from Meta (WhatsApp / social campaigns, boosts, agencies). A store or channel is required." />
           <CardBody>
             <ActionForm action={addSpend} className="grid gap-3 sm:grid-cols-3" resetOnSuccess>
               <Field label="Date" htmlFor="as-date"><Input id="as-date" name="date" type="date" defaultValue={today} required /></Field>
               <Field label="Amount (PKR)" htmlFor="as-amount"><Input id="as-amount" name="amount" inputMode="decimal" required /></Field>
-              <Field label="Store (type the name)" htmlFor="as-store"><Input id="as-store" name="storeName" list="as-stores" required /><datalist id="as-stores">{stores.map((s) => <option key={String(s._id)} value={s.name} />)}</datalist></Field>
+              <Field label="Store / Channel" htmlFor="as-store"><Input id="as-store" name="storeName" list="as-stores" required /><datalist id="as-stores">{stores.map((s) => <option key={String(s._id)} value={s.name} />)}</datalist></Field>
               <Field label="Label (optional)" htmlFor="as-label"><Input id="as-label" name="label" placeholder="Reel boost" /></Field>
               <Field label="Note" htmlFor="as-note"><Input id="as-note" name="note" required /></Field>
-              <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="confirmNewStore" className="size-4" /> Create this store if it is new</label>
+              <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="confirmNewStore" className="size-4" /> Create this channel if it is new</label>
               <div className="sm:col-span-3"><Submit>Add spend</Submit></div>
             </ActionForm>
           </CardBody>
@@ -126,7 +126,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
         <Card className="mt-4">
           <CardHeader title="Daily spend rows" description="Edit or delete a day's spend. The ledger is never edited in place: the old posting is reversed and the new amount posted (not possible once that month is closed). Edited rows are kept as you set them; Meta sync won't overwrite them. Every change is in the audit log." />
           <Table>
-            <thead><tr><Th>Date</Th><Th>Campaign</Th><Th>Store</Th><Th align="right">Spend</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
+            <thead><tr><Th>Date</Th><Th>Campaign</Th><Th>Store / Channel</Th><Th align="right">Spend</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
             <tbody>
               {dailyRows.map((r) => {
                 const id = String(r._id);

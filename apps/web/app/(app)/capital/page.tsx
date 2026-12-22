@@ -14,7 +14,7 @@ export default async function Capital() {
   const usedPct = s.envelopeMinor ? Math.round((s.committedMinor / s.envelopeMinor) * 100) : 0;
   return (
     <>
-      <PageHeader title="Capital & Tranches" description="Tranches are proposed, approved by both partners, then released with a bank reference. Release beyond the envelope is blocked." />
+      <PageHeader title="Capital & Tranches" description="Tranches are proposed, approved by you, then released with a bank reference. Release beyond the envelope is blocked." />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="Funding envelope" />

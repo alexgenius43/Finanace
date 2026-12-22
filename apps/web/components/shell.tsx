@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export interface NavItem { href: string; label: string; icon: keyof typeof ICONS; badge?: number }
+export interface NavItem { href: string; label: string; icon: keyof typeof ICONS; badge?: number; children?: { href: string; label: string }[] }
 const ICONS = { Gauge, ShoppingBag, Truck, Banknote, Megaphone, Receipt, CheckSquare, Boxes, Landmark, CalendarCheck, HandCoins, FileCog, PlugZap, Users, ScrollText, Bell, BookOpen, Wallet };
 
 export function Shell({ nav, user, children }: { nav: { group: string; items: NavItem[] }[]; user: { name: string; roleLabel: string }; children: React.ReactNode }) {
@@ -33,18 +33,29 @@ export function Shell({ nav, user, children }: { nav: { group: string; items: Na
             <ul className="grid gap-0.5">
               {g.items.map((it) => {
                 const Icon = ICONS[it.icon];
-                const active = path === it.href || (it.href !== "/dashboard" && path.startsWith(it.href + "/")) || path === it.href;
+                const active = !it.children?.length && (path === it.href || (it.href !== "/dashboard" && path.startsWith(it.href + "/")));
+                const inGroup = !!it.children?.length && (path === it.href || path.startsWith(it.href + "/"));
+                const childActive = (c: { href: string }) => (c.href === it.href ? path === c.href || (path.startsWith(c.href + "/") && !it.children!.some((o) => o !== c && path.startsWith(o.href))) : path === c.href || path.startsWith(c.href + "/"));
                 return (
                   <li key={it.href}>
                     <Link
                       href={it.href}
                       aria-current={active ? "page" : undefined}
-                      className={cn("flex h-9 items-center gap-2.5 rounded-md px-2 text-[13.5px] transition-colors duration-150 hover:bg-muted hover:text-sidebar-strong", active && "bg-sidebar-active font-semibold text-primary")}
+                      className={cn("flex h-9 items-center gap-2.5 rounded-md px-2 text-[13.5px] transition-colors duration-150 hover:bg-muted hover:text-sidebar-strong", (active || inGroup) && "font-semibold text-primary", active && "bg-sidebar-active")}
                     >
                       <Icon className="size-4 shrink-0" aria-hidden />
                       <span className="flex-1 truncate">{it.label}</span>
                       {it.badge ? <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground">{it.badge}</span> : null}
                     </Link>
+                    {it.children?.length ? (
+                      <ul className="ml-4 mt-0.5 grid gap-0.5 border-l pl-2">
+                        {it.children.map((c) => (
+                          <li key={c.href}>
+                            <Link href={c.href} aria-current={childActive(c) ? "page" : undefined} className={cn("flex h-8 items-center rounded-md px-2 text-[13px] transition-colors duration-150 hover:bg-muted hover:text-sidebar-strong", childActive(c) && "bg-sidebar-active font-semibold text-primary")}>{c.label}</Link>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </li>
                 );
               })}

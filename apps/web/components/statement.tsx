@@ -36,7 +36,7 @@ export function Statement({ r, compare }: { r: PeriodResult; compare?: PeriodRes
         {r.cash.lines.map((l) => <Line key={l.key} indent label={`Less ${l.label.toLowerCase()}`} value={pkr(-l.minor)} />)}
         <Line sub label="Total reserve" value={pkr(r.cash.reserveMinor)} />
         <Line strong label="Distributable cash" value={pkr(r.cash.distributableMinor)} />
-        <h3 className="mb-1 mt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Partners</h3>
+        <h3 className="mb-1 mt-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Owner</h3>
         <div className="grid gap-3">
           {r.partners.map((p) => (
             <div key={p.partnerId} className="rounded-md border p-3">

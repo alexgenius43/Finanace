@@ -3,7 +3,7 @@
  *   pnpm seed            → base config only (idempotent)
  *   pnpm seed --demo     → also generates ~6 weeks of mock orders, shipments, settlements, ad spend, expenses
  */
-import { AgreementProfile, SEED_PROFILE } from "@delta/config-schema";
+import { AgreementProfile, SEED_PROFILE, toSoleOwner } from "@delta/config-schema";
 import { addDays, karachiDate, periodIdOf } from "@delta/core";
 import { mockOrders, MockCourierAdapter } from "@delta/integrations";
 import {
@@ -23,14 +23,13 @@ async function main() {
   for (const r of SEED_ROLES) await up("roles", `role:${r.key}`, r);
   const users = [
     { email: "muhammad@deltalabs.pk", name: "Muhammad Subhan", role: "owner", partnerId: "muhammad" },
-    { email: "hanan@deltalabs.pk", name: "Hanan", role: "md", partnerId: "hanan" },
     { email: "abdur@deltalabs.pk", name: "Abdur Rehman", role: "finance_reviewer" },
     { email: "staff@deltalabs.pk", name: "Ops Staff", role: "staff" },
     { email: "accountant@example.com", name: "Independent Accountant", role: "accountant", accessExpiresAt: new Date(Date.now() + 90 * 86_400_000) },
   ];
   for (const u of users) await up("users", `user:${u.role}`, { ...u, passwordHash: hashPassword(PASSWORD), status: "active" });
 
-  const profile = AgreementProfile.parse({ ...SEED_PROFILE, partners: SEED_PROFILE.partners.map((p) => ({ ...p, userId: p.partnerId === "muhammad" ? "user:owner" : "user:md" })) });
+  const profile = AgreementProfile.parse(toSoleOwner({ ...SEED_PROFILE, partners: SEED_PROFILE.partners.map((p) => ({ ...p, userId: "user:owner" })) }));
   await up("agreement_profiles", "profile-v1", { ...profile, activatedAt: now, changeNote: "Seed: agreement Draft 3" });
   for (const a of seedAccounts(profile)) await up("accounts", a._id, a);
   for (const r of SEED_ALERT_RULES) await up("alert_rules", `rule:${r.key}`, r);

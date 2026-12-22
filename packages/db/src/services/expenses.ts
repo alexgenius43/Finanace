@@ -38,7 +38,7 @@ export async function createExpense(ctx: Ctx, raw: unknown, extra: { paidFrom?: 
   assertCategoryAllowed(profile, input.categoryKey, cat?.label);
   const amountMinor = parsePKR(input.amount);
   if (amountMinor <= 0) throw new BusinessError("Amount must be positive");
-  if (STORE_REQUIRED_CATEGORIES.includes(input.categoryKey) && !input.storeId) throw new BusinessError("Choose a store for this category");
+  if (STORE_REQUIRED_CATEGORIES.includes(input.categoryKey) && !input.storeId) throw new BusinessError("Choose a store or channel for this category");
   const db = await getDb();
   const doc: ExpenseDoc = {
     _id: newId(),
@@ -127,7 +127,7 @@ export async function updateExpense(ctx: Ctx, id: string, patch: { amount?: stri
   if (amountMinor <= 0) throw new BusinessError("Amount must be positive");
   const date = patch.date || e.date;
   const storeId = patch.storeId !== undefined ? patch.storeId || undefined : e.storeId;
-  if (STORE_REQUIRED_CATEGORIES.includes(e.categoryKey) && !storeId) throw new BusinessError("Choose a store for this category");
+  if (STORE_REQUIRED_CATEGORIES.includes(e.categoryKey) && !storeId) throw new BusinessError("Choose a store or channel for this category");
   const db = await getDb();
   const np = await db.collection("periods").findOne({ orgId: ctx.orgId, periodId: date.slice(0, 7) });
   if (np && np.status !== "open") throw new BusinessError(`Period ${date.slice(0, 7)} is not open (${np.status}); pick a date in an open month`);

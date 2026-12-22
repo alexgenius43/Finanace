@@ -8,7 +8,7 @@ import { dt, pkr } from "@/lib/utils";
 import { bookSingle, cancelTrax } from "./actions";
 import { BookingForm } from "./booking-form";
 
-export const metadata = { title: "Book a shipment" };
+export const metadata = { title: "Add shipment" };
 
 export default async function BookShipment() {
   const ctx = await getCtx("shipments:manage");
@@ -16,7 +16,7 @@ export default async function BookShipment() {
   return (
     <>
       <PageHeader
-        title="Book a shipment"
+        title="Add shipment"
         description="Create a shipment, choose the carrier and service details, then enter the pickup and delivery addresses."
         actions={<LinkButton href="/shipments/book/bulk" variant="outline" size="sm">Bulk booking</LinkButton>}
       />

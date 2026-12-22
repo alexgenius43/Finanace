@@ -37,7 +37,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <FilterBar>
         <FInput name="from" label="From" type="date" value={from} />
         <FInput name="to" label="To" type="date" value={to} />
-        <FSelect name="store" label="Store" value={sp.store} options={stores.map((s) => ({ value: String(s._id), label: s.name }))} />
+        <FSelect name="store" label="Store / Channel" value={sp.store} options={stores.map((s) => ({ value: String(s._id), label: s.name }))} />
         <FSelect name="courier" label="Courier" value={sp.courier} options={couriers.map((c) => ({ value: String(c._id), label: c.label }))} />
         <FSelect name="ad" label="Ad account" value={sp.ad} options={adAccts.map((a) => ({ value: String(a._id), label: a.label }))} />
       </FilterBar>
@@ -108,7 +108,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Partners" description="Allocations come only from closed periods" action={<Link className="text-xs text-primary hover:underline" href="/partners">Accounts</Link>} />
+          <CardHeader title="Profit & withdrawals" description="Allocations come only from closed periods" action={<Link className="text-xs text-primary hover:underline" href="/partners">Accounts</Link>} />
           <CardBody className="grid gap-4">
             {d.partners.map((p) => (
               <div key={p.partnerId}>

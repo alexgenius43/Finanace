@@ -24,8 +24,8 @@ export async function findOrCreateManualStore(ctx: Ctx, name: string, opts: { co
   requirePerm(ctx, PERM);
   const clean = name.trim().replace(/\s+/g, " ");
   const key = normalizeStoreName(clean);
-  if (!key) throw new BusinessError("Store name is required");
-  if (clean.length > 60) throw new BusinessError("Store name is over 60 characters");
+  if (!key) throw new BusinessError("Store / channel name is required");
+  if (clean.length > 60) throw new BusinessError("Name is over 60 characters");
   const db = await getDb();
   const hit = (await db.collection("stores").find({ orgId: ctx.orgId }).toArray()).find((s) => normalizeStoreName(String(s.name)) === key);
   if (hit) return { storeId: String(hit._id), created: false };
@@ -119,4 +119,27 @@ export async function cancelManualOrder(ctx: Ctx, orderId: string, reason: strin
   if (!reason.trim()) throw new BusinessError("A reason is required");
   await (await getDb()).collection("orders").updateOne({ _id: orderId as never }, { $set: { status: "cancelled", cancelledAt: new Date(), cancelReason: reason.trim(), updatedAt: new Date() } });
   await audit(ctx, "order.cancel", "order", orderId, { status: o.status }, { status: "cancelled", reason: reason.trim() });
+}
+
+/** Channels are the non-Shopify stores (WhatsApp, Instagram…): same `stores` collection, platform "manual". */
+export async function createChannel(ctx: Ctx, name: string) {
+  const r = await findOrCreateManualStore(ctx, name, { confirmNew: true });
+  if (!r.created) throw new BusinessError("A store or channel with that name already exists");
+  return r.storeId;
+}
+
+export async function renameChannel(ctx: Ctx, id: string, name: string) {
+  requirePerm(ctx, PERM);
+  const clean = name.trim().replace(/\s+/g, " ");
+  const key = normalizeStoreName(clean);
+  if (!key) throw new BusinessError("Channel name is required");
+  if (clean.length > 60) throw new BusinessError("Name is over 60 characters");
+  const db = await getDb();
+  const cur = await db.collection("stores").findOne({ _id: id as never, orgId: ctx.orgId });
+  if (!cur) throw new BusinessError("Channel not found");
+  if (cur.platform !== "manual") throw new BusinessError("Only channels can be renamed here; Shopify stores take their name from Shopify");
+  const clash = (await db.collection("stores").find({ orgId: ctx.orgId }).toArray()).find((s) => String(s._id) !== id && normalizeStoreName(String(s.name)) === key);
+  if (clash) throw new BusinessError("A store or channel with that name already exists");
+  await db.collection("stores").updateOne({ _id: id as never }, { $set: { name: clean, nameKey: key } });
+  await audit(ctx, "store.rename", "store", id, { name: cur.name }, { name: clean });
 }

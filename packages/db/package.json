@@ -5,6 +5,7 @@
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "scripts": {
+    "sole-owner": "tsx --env-file-if-exists=../../.env scripts/sole-owner.ts",
     "seed": "tsx --env-file-if-exists=../../.env scripts/seed.ts",
     "verify-chain": "tsx --env-file-if-exists=../../.env scripts/verify-chain.ts",
     "e2e": "tsx --env-file-if-exists=../../.env scripts/e2e-month.ts",

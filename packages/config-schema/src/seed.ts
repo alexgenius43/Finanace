@@ -148,3 +148,18 @@ export const SEED_PROFILE: AgreementProfile = {
     bank_balance_entered: true,
   },
 };
+
+/**
+ * Sole-owner variant: one partner at 100%, every approval is owner-only (no second approver),
+ * and the per-partner withdrawal cap is off. The engine is partner-count agnostic.
+ */
+export function toSoleOwner(p: AgreementProfile): AgreementProfile {
+  const owner = p.partners.find((x) => x.isCapitalProvider) ?? p.partners[0]!;
+  return {
+    ...p,
+    partners: [{ ...owner, partnerId: owner.partnerId, label: "Muhammad (Owner)", sharePct: 100, isCapitalProvider: true }],
+    capital: { ...p.capital, providerPartnerId: owner.partnerId },
+    withdrawalCap: { ...p.withdrawalCap, enabled: false },
+    approvalPolicy: p.approvalPolicy.map(({ requires: _r, ...r }) => ({ ...r, approvers: ["owner"], mode: "any" as const })),
+  };
+}

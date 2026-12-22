@@ -31,7 +31,7 @@ async function guardNewStore<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (e) {
     const m = /^NEW_STORE: (.+)$/.exec((e as Error).message);
-    if (m) throw new BusinessError(`There is no store called "${m[1]}" yet. Tick "Create this store" to add it, or pick an existing name from the list.`);
+    if (m) throw new BusinessError(`There is no store or channel called "${m[1]}" yet. Tick "Create this channel" to add it, or pick an existing name from the list.`);
     throw e;
   }
 }

@@ -31,11 +31,11 @@ export function OrderForm({ stores, stock, initial }: { stores: string[]; stock:
     <ActionForm action={saveOrder} className="grid gap-4">
       {initial?.id ? <input type="hidden" name="id" value={initial.id} /> : null}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Store (type the name)" htmlFor="storeName" hint="Existing names are suggested. A new name creates a store.">
+        <Field label="Store / Channel" htmlFor="storeName" hint="Pick a Shopify store or a channel (WhatsApp, Instagram…), or type a new channel name.">
           <Input id="storeName" name="storeName" list="store-names" defaultValue={initial?.storeName} required readOnly={!!initial?.id} />
           <datalist id="store-names">{stores.map((s) => <option key={s} value={s} />)}</datalist>
         </Field>
-        <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="confirmNewStore" className="size-4" /> Create this store if it is new</label>
+        <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="confirmNewStore" className="size-4" /> Create this channel if it is new</label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Customer name" htmlFor="name"><Input id="name" name="name" defaultValue={initial?.name} required /></Field>

@@ -33,10 +33,10 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
   const fullPii = has(u, "pii:full");
   return (
     <>
-      <PageHeader title="Orders" description="Shopify orders and orders logged by hand (WhatsApp / social), across all stores." actions={has(u, "shipments:manage") ? <LinkButton href="/orders/new" size="sm">New order</LinkButton> : undefined} />
+      <PageHeader title="Orders" description="Shopify orders and orders logged by hand (WhatsApp / social channels), across all stores and channels." actions={has(u, "shipments:manage") ? <LinkButton href="/orders/new" size="sm">New order</LinkButton> : undefined} />
       <FilterBar>
         <FInput name="q" label="Order # or phone" value={sp.q} placeholder="#1042" />
-        <FSelect name="store" label="Store" value={sp.store} options={stores.map((s) => ({ value: String(s._id), label: s.name }))} />
+        <FSelect name="store" label="Store / Channel" value={sp.store} options={stores.map((s) => ({ value: String(s._id), label: s.name }))} />
         <FSelect name="source" label="Source" value={sp.source} options={[{ value: "manual", label: "Manual (WhatsApp / social)" }, { value: "shopify", label: "Shopify" }]} />
         <FSelect name="status" label="Status" value={sp.status} options={[{ value: "open", label: "Open" }, { value: "cancelled", label: "Cancelled" }]} />
         <FInput name="from" label="From" type="date" value={sp.from} />
@@ -45,7 +45,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
       <Card>
         <Table>
           <thead>
-            <tr><Th>Order</Th><Th>Date</Th><Th>Store</Th><Th>Customer</Th><Th>City</Th><Th>Payment</Th><Th align="right">Total</Th><Th>Shipment</Th></tr>
+            <tr><Th>Order</Th><Th>Date</Th><Th>Store / Channel</Th><Th>Customer</Th><Th>City</Th><Th>Payment</Th><Th align="right">Total</Th><Th>Shipment</Th></tr>
           </thead>
           <tbody>
             {rows.map((o) => {

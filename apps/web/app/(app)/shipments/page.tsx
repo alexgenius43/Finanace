@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { getDb, ORG_ID } from "@delta/db";
+import { getDb, ORG_ID, TRAX_COURIER_ID } from "@delta/db";
 import { NORMALIZED_STATUSES } from "@delta/config-schema";
 import { addDays, karachiStartOfDayUtc } from "@delta/core";
 import { Badge, Card, CardBody, CardHeader, Empty, Field, Input, LinkButton, Notice, PageHeader, Pagination, Select, StatusBadge, Table, Td, Textarea, Th } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
+import { DialogButton } from "@/components/dialog-button";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { day, maskPhone, pkr, qs } from "@/lib/utils";
@@ -39,9 +40,20 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        title="Shipments"
+        title="Recent shipments"
         description="Courier bookings are the source of truth for shipments, COD amounts and delivery status (courier-first)."
-        actions={manage ? <div className="flex gap-2"><LinkButton href="/shipments/book" size="sm">Book shipment</LinkButton><LinkButton href="/shipments/matching" variant="outline" size="sm">Matching queue</LinkButton></div> : null}
+        actions={manage ? (
+          <div className="flex gap-2">
+            <DialogButton label="Sync Trax shipments" title="Sync Trax shipments" description="Paste the CN numbers to track. Each one is checked with Trax and added with its live status." size="sm">
+              <ActionForm action={pasteCns} className="grid gap-3" resetOnSuccess>
+                <input type="hidden" name="courierId" value={TRAX_COURIER_ID} />
+                <Field label="CN numbers" htmlFor="t-cns" hint="One per line or comma separated"><Textarea id="t-cns" name="cns" rows={6} required /></Field>
+                <Submit>Add and fetch tracking</Submit>
+              </ActionForm>
+            </DialogButton>
+            <LinkButton href="/shipments/matching" variant="outline" size="sm">Matching queue</LinkButton>
+          </div>
+        ) : null}
       />
       <Notice>
         <strong>Tip:</strong> put the Shopify order number (e.g. <span className="font-mono">#1042</span>) in the booking&apos;s reference / order-id field in the courier portal. It removes almost all manual matching.
@@ -50,21 +62,15 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
 
       {manage ? (
         <details className="group mt-4 rounded-lg border bg-card">
-          <summary className="flex items-center justify-between px-4 py-3 text-sm font-semibold sm:px-5">Add shipments <span className="text-xs font-normal text-muted-foreground">CSV booking list · paste CNs · single CN</span></summary>
-          <div className="grid gap-4 border-t p-4 sm:p-5 lg:grid-cols-3">
+          <summary className="flex items-center justify-between px-4 py-3 text-sm font-semibold sm:px-5">More ways to add <span className="text-xs font-normal text-muted-foreground">CSV booking list · single CN · mark cancelled</span></summary>
+          <div className="grid gap-4 border-t p-4 sm:p-5 lg:grid-cols-2">
             <ActionForm action={uploadBookings} className="grid gap-3">
               <h3 className="text-sm font-medium">Import booking list (CSV)</h3>
               <Field label="Courier" htmlFor="b-courier"><Select id="b-courier" name="courierId">{courierOpts}</Select></Field>
               <Field label="File" htmlFor="b-file" hint="Downloaded from the courier portal. You confirm the column mapping next."><Input id="b-file" name="file" type="file" accept=".csv,text/csv" required className="py-1.5" /></Field>
               <Submit variant="outline">Upload and preview</Submit>
             </ActionForm>
-            <ActionForm action={pasteCns} className="grid gap-3" resetOnSuccess>
-              <h3 className="text-sm font-medium">Bulk paste CN numbers</h3>
-              <Field label="Courier" htmlFor="p-courier"><Select id="p-courier" name="courierId">{courierOpts}</Select></Field>
-              <Field label="CN numbers" htmlFor="p-cns" hint="One per line or comma separated"><Textarea id="p-cns" name="cns" rows={4} required /></Field>
-              <Submit variant="outline">Start tracking</Submit>
-            </ActionForm>
-            <ActionForm action={cancelCns} className="grid gap-3 lg:col-span-3 lg:grid-cols-[1fr_1fr_auto] lg:items-end border-t pt-4" resetOnSuccess>
+            <ActionForm action={cancelCns} className="grid gap-3 lg:col-span-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end border-t pt-4" resetOnSuccess>
               <Field label="Mark as cancelled (never shipped)" htmlFor="c-cns" hint="Only booked / picked-up CNs are changed. Stops tracking and removes them from COD in transit."><Textarea id="c-cns" name="cns" rows={2} required /></Field>
               <Field label="Reason" htmlFor="c-reason"><Input id="c-reason" name="reason" defaultValue="Never shipped — booking wasted" required /></Field>
               <Submit variant="outline">Mark cancelled</Submit>
@@ -88,7 +94,7 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
           <FInput name="q" label="CN or order ref" value={sp.q} />
           <FSelect name="status" label="Status" value={sp.status} options={NORMALIZED_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))} />
           <FSelect name="courier" label="Courier" value={sp.courier} options={couriers.map((c) => ({ value: String(c._id), label: c.label }))} />
-          <FSelect name="store" label="Store" value={sp.store} options={stores.map((s) => ({ value: String(s._id), label: s.name }))} />
+          <FSelect name="store" label="Store / Channel" value={sp.store} options={stores.map((s) => ({ value: String(s._id), label: s.name }))} />
           <FSelect name="matched" label="Matched" value={sp.matched} options={[{ value: "no", label: "Unmatched only" }]} />
           <FInput name="from" label="Booked from" type="date" value={sp.from} />
           <FInput name="to" label="Booked to" type="date" value={sp.to} />
@@ -115,7 +121,7 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
             ))}
           </tbody>
         </Table>
-        {rows.length === 0 ? <Empty title="No shipments">Import a booking list, paste CNs, or enable the courier API sync.</Empty> : null}
+        {rows.length === 0 ? <Empty title="No shipments">Import a booking list, use Sync Trax shipments, or enable the courier API sync.</Empty> : null}
         <Pagination page={page} pageSize={PAGE} total={total} hrefFor={(p) => qs(sp, { page: String(p) })} />
       </Card>
     </>

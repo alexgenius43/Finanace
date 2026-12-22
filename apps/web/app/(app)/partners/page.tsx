@@ -7,7 +7,7 @@ import { has, requireUser } from "@/lib/session";
 import { dt, pkr } from "@/lib/utils";
 import { pay, request } from "./actions";
 
-export const metadata = { title: "Partners & Withdrawals" };
+export const metadata = { title: "Withdrawals" };
 
 export default async function Partners({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requireUser("profit:view");
@@ -33,7 +33,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
   const label = new Map(profile.partners.map((p) => [p.partnerId, p.label]));
   return (
     <>
-      <PageHeader title="Partners & Withdrawals" description="Undrawn balances belong to the partner. Withdrawals are checked against the cap, cash safeguards and available balance before approval." />
+      <PageHeader title="Withdrawals" description="Your undrawn profit. Withdrawals are checked against cash safeguards and the available balance before you approve them." />
       <div className="grid gap-3 md:grid-cols-2">
         {cards.map((c) => (
           <Card key={c.partnerId}>
@@ -42,7 +42,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
               {[["Allocated to date", c.allocatedToDateMinor], ["Withdrawn to date", c.withdrawnToDateMinor], ["Undrawn balance", c.undrawnMinor], ["Cap remaining", c.capRemainingMinor]].map(([l, v]) => (
                 <div key={l as string}><div className="text-xs text-muted-foreground">{l}</div><div className="mt-0.5 text-lg font-semibold tabular-nums">{v == null ? "No cap" : pkr(v as number)}</div></div>
               ))}
-              {c.nettingMinor ? <div className="col-span-full"><Notice tone="warning">Over-distribution netting receivable: {pkr(c.nettingMinor)} — netted against this partner&apos;s own future distributions.</Notice></div> : null}
+              {c.nettingMinor ? <div className="col-span-full"><Notice tone="warning">Over-distribution netting receivable: {pkr(c.nettingMinor)} — netted against your own future profit.</Notice></div> : null}
             </CardBody>
           </Card>
         ))}
@@ -55,7 +55,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
             {closed.length === 0 ? <Notice>No closed period yet. Withdrawals are made against a closed period&apos;s allocation.</Notice> : (
               <>
                 <FilterBar>
-                  <FSelect name="partner" label="Partner" value={partnerId} options={profile.partners.map((p) => ({ value: p.partnerId, label: p.label }))} />
+                  <FSelect name="partner" label="Account" value={partnerId} options={profile.partners.map((p) => ({ value: p.partnerId, label: p.label }))} />
                   <FSelect name="period" label="Against period" value={periodId} options={closed.map((p) => ({ value: p.periodId, label: `${p.periodId} (${p.status})` }))} />
                   <FInput name="amount" label="Amount (PKR)" value={sp.amount} />
                 </FilterBar>
@@ -69,7 +69,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
                     <Line label={evalResult.partner.capApplies ? `Cap remaining (cap ${pkr(evalResult.partner.capMinor)})` : "Cap"} value={evalResult.partner.capApplies ? pkr(evalResult.partner.capRemainingMinor) : "Not in cap months"} />
                     <Line sub label="Already approved/paid against this period" value={pkr(evalResult.partner.withdrawnThisPeriodMinor)} />
                     <Line strong label={`Withdrawable now (limited by ${evalResult.limitedBy})`} value={pkr(evalResult.withdrawableMinor)} />
-                    {evalResult.breaches.length ? <div className="mt-2"><Notice tone="negative">Requested amount breaks: {evalResult.breaches.join(", ")}. It needs a recorded override reason approved by both partners.</Notice></div> : null}
+                    {evalResult.breaches.length ? <div className="mt-2"><Notice tone="negative">Requested amount breaks: {evalResult.breaches.join(", ")}. It needs a recorded override reason approved by you.</Notice></div> : null}
                     {has(u, "withdrawal:request") ? (
                       <ActionForm action={request} className="mt-4 grid gap-3 border-t pt-4">
                         <input type="hidden" name="partnerId" value={partnerId} />
@@ -88,7 +88,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
         <Card>
           <CardHeader title="Withdrawals" />
           <Table>
-            <thead><tr><Th>Requested</Th><Th>Partner</Th><Th>Period</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Action</Th></tr></thead>
+            <thead><tr><Th>Requested</Th><Th>Account</Th><Th>Period</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Action</Th></tr></thead>
             <tbody>
               {withdrawals.map((w) => (
                 <tr key={String(w._id)}>

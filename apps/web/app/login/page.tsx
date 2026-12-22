@@ -14,10 +14,10 @@ export default function LoginPage() {
         </div>
         <div className="relative max-w-md">
           <h1 className="text-4xl font-bold leading-tight tracking-tight text-foreground text-balance">One book of record for the local ecommerce division.</h1>
-          <p className="mt-4 text-[15px] leading-relaxed">Courier-first COD tracking, a profit engine driven by the signed Agreement Profile, and an append-only ledger no partner can silently change.</p>
+          <p className="mt-4 text-[15px] leading-relaxed">Courier-first COD tracking, a profit engine driven by your configuration, and an append-only ledger that can never be silently changed.</p>
         </div>
         <dl className="relative grid grid-cols-3 gap-4 text-sm">
-          {[["Ledger", "Append-only, hash-chained"], ["Rules", "From the profile, never code"], ["Changes", "Dual approval"]].map(([k, v]) => (
+          {[["Ledger", "Append-only, hash-chained"], ["Rules", "From the profile, never code"], ["Changes", "Versioned"]].map(([k, v]) => (
             <div key={k} className="rounded-lg border bg-card/70 p-4 shadow-sm backdrop-blur">
               <dt className="font-semibold text-foreground">{k}</dt>
               <dd className="mt-1 text-xs text-muted-foreground">{v}</dd>
