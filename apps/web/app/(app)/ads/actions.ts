@@ -1,6 +1,6 @@
 "use server";
 
-import { addManualAdSpend, assignCampaign, BusinessError, createAdAccount, overrideAdSpend, payCardBill, reassignAdSpend } from "@delta/db";
+import { addManualAdSpend, assignCampaign, BusinessError, createAdAccount, deleteAdAccount, overrideAdSpend, renameAdAccount, payCardBill, reassignAdSpend } from "@delta/db";
 import { parsePKR } from "@delta/core";
 import { act, str, type ActionState } from "@/lib/action";
 
@@ -83,4 +83,18 @@ export async function moveSpend(_: ActionState, fd: FormData) {
     }
     return "Spend moved; ledger re-posted";
   }, ["/ads", "/dashboard"]);
+}
+
+export async function renameAccount(_: ActionState, fd: FormData) {
+  return act("integrations:manage", async (ctx) => {
+    await renameAdAccount(ctx, str(fd, "id"), str(fd, "label"));
+    return "Renamed";
+  }, ["/ads", "/integrations"]);
+}
+
+export async function removeAccount(_: ActionState, fd: FormData) {
+  return act("integrations:manage", async (ctx) => {
+    await deleteAdAccount(ctx, str(fd, "id"));
+    return "Ad account deleted";
+  }, ["/ads", "/integrations"]);
 }

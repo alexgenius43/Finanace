@@ -1,6 +1,7 @@
 import { getDb, ORG_ID, PERMISSIONS } from "@delta/db";
 import { Badge, Card, CardBody, CardHeader, Field, Input, PageHeader, Select, Table, Td, Th } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
+import { DeleteDialog, EditDialog, RowActions } from "@/components/row-actions";
 import { requireUser } from "@/lib/session";
 import { day } from "@/lib/utils";
 import { addUser, deleteUser, saveRoles, updateUser } from "./actions";
@@ -19,7 +20,7 @@ export default async function Users() {
         <Card>
           <CardHeader title="Users" />
           <Table>
-            <thead><tr><Th>User</Th><Th>Role</Th><Th>Access until</Th><Th>Update</Th></tr></thead>
+            <thead><tr><Th>User</Th><Th>Role</Th><Th>Access until</Th><Th /></tr></thead>
             <tbody>
               {users.map((u) => (
                 <tr key={String(u._id)}>
@@ -27,21 +28,17 @@ export default async function Users() {
                   <Td>{roles.find((r) => r.key === u.role)?.label ?? u.role}{u.status !== "active" ? <Badge tone="negative">{u.status}</Badge> : null}</Td>
                   <Td>{u.accessExpiresAt ? day(u.accessExpiresAt) : "—"}</Td>
                   <Td>
-                    <ActionForm action={updateUser} className="flex flex-wrap gap-1.5">
-                      <input type="hidden" name="id" value={String(u._id)} />
-                      <Select name="role" defaultValue={u.role} className="h-8 w-40 text-[13px]" aria-label="Role">{roleOpts}</Select>
-                      <Select name="status" defaultValue={u.status} className="h-8 w-28 text-[13px]" aria-label="Status"><option value="active">active</option><option value="archived">archived</option></Select>
-                      <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="pii" defaultChecked={(u.extraPermissions ?? []).includes("pii:full")} className="size-4" /> full phone</label>
-                      <Input name="accessExpiresAt" type="date" defaultValue={u.accessExpiresAt ? new Date(u.accessExpiresAt).toISOString().slice(0, 10) : ""} className="h-8 w-36 text-[13px]" aria-label="Access until" />
-                      <Submit size="xs" variant="outline">Save</Submit>
-                    </ActionForm>
-                    {String(u._id) !== me._id ? (
-                      <ActionForm action={deleteUser} className="mt-1.5 flex items-center gap-2">
-                        <input type="hidden" name="id" value={String(u._id)} />
-                        <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" name="confirm" className="size-4" /> I want to delete {u.name}</label>
-                        <Submit size="xs" variant="outline" className="text-negative">Delete</Submit>
-                      </ActionForm>
-                    ) : null}
+                    <RowActions>
+                      <EditDialog title={`Edit ${u.name}`} description={u.email} action={updateUser} id={String(u._id)}>
+                        <div className="grid grid-cols-2 gap-3">
+                          <Field label="Role" htmlFor={`ur-${u._id}`}><Select id={`ur-${u._id}`} name="role" defaultValue={u.role}>{roleOpts}</Select></Field>
+                          <Field label="Status" htmlFor={`us-${u._id}`}><Select id={`us-${u._id}`} name="status" defaultValue={u.status}><option value="active">active</option><option value="archived">archived</option></Select></Field>
+                        </div>
+                        <Field label="Access until" htmlFor={`ux-${u._id}`} hint="Leave empty for no end date"><Input id={`ux-${u._id}`} name="accessExpiresAt" type="date" defaultValue={u.accessExpiresAt ? new Date(u.accessExpiresAt).toISOString().slice(0, 10) : ""} /></Field>
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="pii" defaultChecked={(u.extraPermissions ?? []).includes("pii:full")} className="size-4" /> Can see full phone numbers</label>
+                      </EditDialog>
+                      {String(u._id) !== me._id && me.role === "owner" ? <DeleteDialog title={`Delete ${u.name}?`} description="Permanent. Their audit history stays. To pause access instead, set status to archived." action={deleteUser} id={String(u._id)} extra={<input type="hidden" name="confirm" value="on" />} /> : null}
+                    </RowActions>
                   </Td>
                 </tr>
               ))}
@@ -49,7 +46,7 @@ export default async function Users() {
           </Table>
         </Card>
         <Card className="self-start">
-          <CardHeader title="Add user" description="Only the owner can delete a user (tick the box next to Delete)." />
+          <CardHeader title="Add user" description="Only the owner can delete a user." />
           <CardBody>
             <ActionForm action={addUser} className="grid gap-3" resetOnSuccess>
               <Field label="Name" htmlFor="n"><Input id="n" name="name" required /></Field>

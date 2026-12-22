@@ -26,7 +26,7 @@ export async function addExpense(_: ActionState, fd: FormData) {
 
 export async function editExpense(_: ActionState, fd: FormData) {
   return act("journal:adjust", async (ctx) => {
-    await updateExpense(ctx, str(fd, "id"), { amount: str(fd, "amount") || undefined, date: str(fd, "date") || undefined, storeId: fd.has("storeId") ? str(fd, "storeId") : undefined, reason: str(fd, "reason") });
+    await updateExpense(ctx, str(fd, "id"), { amount: str(fd, "amount") || undefined, payee: str(fd, "payee") || undefined, date: str(fd, "date") || undefined, storeId: fd.has("storeId") ? str(fd, "storeId") : undefined, reason: str(fd, "reason") });
     return "Expense updated; the old posting was reversed and the new one posted";
   }, ["/expenses", "/dashboard", "/journal"]);
 }

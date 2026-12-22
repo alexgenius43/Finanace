@@ -16,7 +16,7 @@ export interface ApprovalDoc {
   amountMinor?: number;
   requesterId: string;
   requesterName: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "cancelled";
   decision: PolicyDecision;
   decisions: { userId: string; userName: string; role: string; decision: "approve" | "reject"; comment: string; at: Date; ip: string }[];
   createdAt: Date;
@@ -82,4 +82,11 @@ export async function decideApproval(ctx: Ctx, approvalId: string, decision: "ap
 export async function pendingApprovals(orgId: string) {
   const db = await getDb();
   return db.collection<ApprovalDoc>("approvals").find({ orgId, status: "pending" }).sort({ createdAt: -1 }).toArray();
+}
+
+/** Withdraws a still-pending approval when the thing it was for is cancelled. */
+export async function cancelPendingApproval(ctx: Ctx, approvalId: string | undefined, reason: string) {
+  if (!approvalId) return;
+  const r = await (await getDb()).collection<ApprovalDoc>("approvals").updateOne({ _id: approvalId, orgId: ctx.orgId, status: "pending" }, { $set: { status: "cancelled", resolvedAt: new Date() } });
+  if (r.modifiedCount) await audit(ctx, "approval.cancel", "approval", approvalId, { status: "pending" }, { status: "cancelled", reason });
 }

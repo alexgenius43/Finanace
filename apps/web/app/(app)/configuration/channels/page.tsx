@@ -1,8 +1,9 @@
 import { getDb, ORG_ID } from "@delta/db";
 import { Badge, Card, CardHeader, Empty, Field, Input, Notice, PageHeader, Table, Td, Th } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
+import { DeleteDialog, EditDialog, RowActions } from "@/components/row-actions";
 import { has, requireUser } from "@/lib/session";
-import { addChannel, renameChannelAction } from "./actions";
+import { addChannel, removeChannel, renameChannelAction } from "./actions";
 
 export const metadata = { title: "Channels" };
 
@@ -29,7 +30,7 @@ export default async function Channels() {
       <Card>
         <CardHeader title={`${stores.length} stores & channels`} />
         <Table>
-          <thead><tr><Th>Name</Th><Th>Type</Th><Th align="right">Orders</Th>{manage ? <Th>Rename</Th> : null}</tr></thead>
+          <thead><tr><Th>Name</Th><Th>Type</Th><Th align="right">Orders</Th>{manage ? <Th /> : null}</tr></thead>
           <tbody>
             {stores.map((s) => {
               const channel = s.platform === "manual";
@@ -41,12 +42,13 @@ export default async function Channels() {
                   {manage ? (
                     <Td>
                       {channel ? (
-                        <ActionForm action={renameChannelAction} className="flex items-center gap-2">
-                          <input type="hidden" name="id" value={String(s._id)} />
-                          <Input name="name" defaultValue={s.name} aria-label="Channel name" className="h-8 w-48" required maxLength={60} />
-                          <Submit size="xs" variant="outline">Save</Submit>
-                        </ActionForm>
-                      ) : <span className="text-xs text-muted-foreground">Named by Shopify</span>}
+                        <RowActions>
+                          <EditDialog title="Rename channel" action={renameChannelAction} id={String(s._id)} label="Rename">
+                            <Field label="Name" htmlFor={`ch-${s._id}`}><Input id={`ch-${s._id}`} name="name" defaultValue={s.name} required maxLength={60} /></Field>
+                          </EditDialog>
+                          {!n.get(String(s._id)) ? <DeleteDialog title={`Delete ${s.name}?`} description="Only channels that were never used can be deleted." action={removeChannel} id={String(s._id)} /> : null}
+                        </RowActions>
+                      ) : <div className="text-right text-xs text-muted-foreground">Named by Shopify</div>}
                     </Td>
                   ) : null}
                 </tr>

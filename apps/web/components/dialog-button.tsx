@@ -6,11 +6,11 @@ import { Button, type buttonVariants } from "./ui";
 import type { VariantProps } from "class-variance-authority";
 
 /** A button that opens a modal dialog (native <dialog>: focus trap, Esc to close). */
-export function DialogButton({ label, title, description, variant, size, children }: { label: string; title: string; description?: string; children: React.ReactNode } & VariantProps<typeof buttonVariants>) {
+export function DialogButton({ label, title, description, variant, size, className, children }: { label: React.ReactNode; title: string; description?: string; className?: string; children: React.ReactNode } & VariantProps<typeof buttonVariants>) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <Button variant={variant} size={size} onClick={() => ref.current?.showModal()}>{label}</Button>
+      <Button type="button" variant={variant} size={size} className={className} onClick={() => ref.current?.showModal()}>{label}</Button>
       <dialog
         ref={ref}
         onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}

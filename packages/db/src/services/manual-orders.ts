@@ -143,3 +143,17 @@ export async function renameChannel(ctx: Ctx, id: string, name: string) {
   await db.collection("stores").updateOne({ _id: id as never }, { $set: { name: clean, nameKey: key } });
   await audit(ctx, "store.rename", "store", id, { name: cur.name }, { name: clean });
 }
+
+/** Deletes a channel nobody has used yet. Anything with history (orders, shipments, expenses, ad spend, ledger) keeps it. */
+export async function deleteChannel(ctx: Ctx, id: string) {
+  requirePerm(ctx, PERM);
+  const db = await getDb();
+  const cur = await db.collection("stores").findOne({ _id: id as never, orgId: ctx.orgId });
+  if (!cur) throw new BusinessError("Channel not found");
+  if (cur.platform !== "manual") throw new BusinessError("Shopify stores cannot be deleted here");
+  for (const c of ["orders", "shipments", "expenses", "ad_spend_daily", "journal_lines"]) {
+    if (await db.collection(c).findOne({ orgId: ctx.orgId, storeId: id })) throw new BusinessError(`"${cur.name}" is already used in ${c.replace("_", " ")}. Rename it instead.`);
+  }
+  await db.collection("stores").deleteOne({ _id: id as never });
+  await audit(ctx, "store.delete", "store", id, { name: cur.name }, null);
+}

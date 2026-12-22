@@ -2,11 +2,12 @@ import { getDb, ORG_ID, balances, crBal } from "@delta/db";
 import { karachiDate } from "@delta/core";
 import { Card, CardBody, CardHeader, Empty, Field, Input, Line, Notice, PageHeader, Select, StatusBadge, Table, Td, Th } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
+import { DeleteDialog, EditDialog, RowActions } from "@/components/row-actions";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { pkr } from "@/lib/utils";
 import { BulkBar, RowBox, SelectAll } from "./bulk-delete";
-import { addAccount, addSpend, assign, deleteSpend, editSpend, moveSpend, payCard } from "./actions";
+import { addAccount, addSpend, assign, deleteSpend, editSpend, moveSpend, payCard, removeAccount, renameAccount } from "./actions";
 
 export const metadata = { title: "Ads" };
 
@@ -78,7 +79,11 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Spend by campaign" description="ROAS is Meta-attributed and informational only; profit uses delivered and settled revenue." />
+          <CardHeader
+            title="Spend by campaign"
+            description="Summary only: the daily spend rows below, totalled per campaign for the date range. To add spend use “Add ad spend by hand”; to fix a day, edit it in “Daily spend rows”. ROAS is Meta-attributed and informational only; profit uses delivered and settled revenue."
+            action={canEdit ? <a href="#add-spend" className="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted">+ Add spend</a> : null}
+          />
           <Table>
             <thead><tr><Th>Campaign</Th><Th>Store / Channel</Th><Th>Allocation</Th><Th align="right">Spend</Th><Th align="right">Purchases (Meta)</Th><Th align="right">ROAS (Meta)</Th></tr></thead>
             <tbody>
@@ -112,8 +117,24 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
         <Card className="mt-4">
           <CardHeader title="Ad accounts" description="Add as many ad accounts as you run. Spend rows are filed under an account and a store. For Meta sync, tick the box, then enter the access token on the Integrations page and enable it." />
           <Table>
-            <thead><tr><Th>Name</Th><Th>Account id</Th><Th>Status</Th></tr></thead>
-            <tbody>{accounts.map((a) => <tr key={String(a._id)}><Td>{a.label}</Td><Td className="font-mono text-xs">{String(a.externalId).startsWith("manual-") ? "—" : a.externalId}</Td><Td><StatusBadge status={a.status === "active" ? "active" : a.status} /></Td></tr>)}</tbody>
+            <thead><tr><Th>Name</Th><Th>Account id</Th><Th>Status</Th><Th /></tr></thead>
+            <tbody>
+              {accounts.map((a) => (
+                <tr key={String(a._id)}>
+                  <Td>{a.label}</Td>
+                  <Td className="font-mono text-xs">{String(a.externalId).startsWith("manual-") ? "—" : a.externalId}</Td>
+                  <Td><StatusBadge status={a.status === "active" ? "active" : a.status} /></Td>
+                  <Td>
+                    <RowActions>
+                      <EditDialog title="Rename ad account" action={renameAccount} id={String(a._id)} label="Rename">
+                        <Field label="Name" htmlFor={`aa-${a._id}`}><Input id={`aa-${a._id}`} name="label" defaultValue={a.label} required /></Field>
+                      </EditDialog>
+                      <DeleteDialog title={`Delete ${a.label}?`} description="Only accounts with no spend rows can be deleted. Its Meta connection is removed too." action={removeAccount} id={String(a._id)} />
+                    </RowActions>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
           </Table>
           <CardBody>
             <ActionForm action={addAccount} className="grid gap-3 sm:grid-cols-3" resetOnSuccess>
@@ -127,7 +148,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
       ) : null}
 
       {canEdit ? (
-        <Card className="mt-4">
+        <Card id="add-spend" className="mt-4 scroll-mt-4">
           <CardHeader title="Add ad spend by hand" description="For spend that is not synced from Meta (WhatsApp / social campaigns, boosts, agencies). A store or channel is required." />
           <CardBody>
             <ActionForm action={addSpend} className="grid gap-3 sm:grid-cols-3" resetOnSuccess>
@@ -149,7 +170,7 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
           <CardHeader title="Daily spend rows" description="Edit or delete a day's spend. The ledger is never edited in place: the old posting is reversed and the new amount posted (not possible once that month is closed). Edited rows are kept as you set them; Meta sync won't overwrite them. Every change is in the audit log." />
           <BulkBar />
           <Table>
-            <thead><tr><Th><SelectAll /></Th><Th>Date</Th><Th>Campaign</Th><Th>Ad account</Th><Th>Store / Channel</Th><Th align="right">Spend</Th><Th>Move</Th><Th>Edit</Th><Th>Delete</Th></tr></thead>
+            <thead><tr><Th><SelectAll /></Th><Th>Date</Th><Th>Campaign</Th><Th>Ad account</Th><Th>Store / Channel</Th><Th align="right">Spend</Th><Th /></tr></thead>
             <tbody>
               {dailyRows.map((r) => {
                 const id = String(r._id);
@@ -163,29 +184,19 @@ export default async function Ads({ searchParams }: { searchParams: Promise<Reco
                     <Td>{r.storeId ? storeName.get(r.storeId) : "—"}</Td>
                     <Td align="right">{pkr(r.spendMinor)}</Td>
                     <Td>
-                      <ActionForm action={moveSpend} className="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="id" value={id} />
-                        {r.source === "manual" ? <Select name="adAccountId" defaultValue={r.adAccountId} className="h-8 w-36 text-[13px]" aria-label="Ad account">{accounts.map((a) => <option key={String(a._id)} value={String(a._id)}>{a.label}</option>)}<option value="manual">Manual (no account)</option></Select> : null}
-                        <Input name="storeName" list="as-stores" defaultValue={r.storeId ? storeName.get(r.storeId) : ""} aria-label="Store" className="h-8 w-32 text-[13px]" />
-                        <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="confirmNewStore" className="size-3.5" /> New</label>
-                        <Input name="note" placeholder="Reason" aria-label="Reason for moving" className="h-8 w-28 text-[13px]" required />
-                        <Submit size="xs" variant="outline">Move</Submit>
-                      </ActionForm>
-                    </Td>
-                    <Td>
-                      <ActionForm action={editSpend} className="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="id" value={id} />
-                        <Input name="amount" inputMode="decimal" defaultValue={(r.spendMinor / 100).toFixed(2)} aria-label={`New spend for ${r.campaignName} on ${r.date}`} className="h-8 w-28 text-[13px]" required />
-                        <Input name="note" placeholder="Reason" aria-label="Reason for the change" className="h-8 w-36 text-[13px]" required />
-                        <Submit size="xs" variant="outline">Save</Submit>
-                      </ActionForm>
-                    </Td>
-                    <Td>
-                      <ActionForm action={deleteSpend} confirm={`Delete ${r.campaignName} spend on ${r.date}? The ledger posting will be reversed.`} className="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="id" value={id} />
-                        <Input name="note" placeholder="Reason (optional)" aria-label="Reason for deleting" className="h-8 w-32 text-[13px]" />
-                        <Submit size="xs" variant="ghost" className="text-negative">Delete</Submit>
-                      </ActionForm>
+                      <RowActions>
+                        <EditDialog title="Edit spend" description={`${r.campaignName} on ${r.date}. The old posting is reversed and the new amount posted.`} action={editSpend} id={id}>
+                          <Field label="Amount (PKR)" htmlFor={`amt-${id}`}><Input id={`amt-${id}`} name="amount" inputMode="decimal" defaultValue={(r.spendMinor / 100).toFixed(2)} required /></Field>
+                          <Field label="Reason" htmlFor={`en-${id}`}><Input id={`en-${id}`} name="note" required /></Field>
+                        </EditDialog>
+                        <EditDialog title="Move spend" description="File this row under another store or ad account." action={moveSpend} id={id} label="Move">
+                          {r.source === "manual" ? <Field label="Ad account" htmlFor={`ma-${id}`}><Select id={`ma-${id}`} name="adAccountId" defaultValue={r.adAccountId}>{accounts.map((a) => <option key={String(a._id)} value={String(a._id)}>{a.label}</option>)}<option value="manual">Manual (no account)</option></Select></Field> : null}
+                          <Field label="Store / Channel" htmlFor={`ms-${id}`}><Input id={`ms-${id}`} name="storeName" list="as-stores" defaultValue={r.storeId ? storeName.get(r.storeId) : ""} /></Field>
+                          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmNewStore" className="size-4" /> Create this channel if it is new</label>
+                          <Field label="Reason" htmlFor={`mn-${id}`}><Input id={`mn-${id}`} name="note" required /></Field>
+                        </EditDialog>
+                        <DeleteDialog title="Delete this spend row?" description={`${r.campaignName} on ${r.date}. The ledger posting is reversed.`} action={deleteSpend} id={id} reason={{ name: "note" }} />
+                      </RowActions>
                     </Td>
                   </tr>
                 );

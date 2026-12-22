@@ -3,7 +3,7 @@ import { computePeriod, karachiDate, parsePKR, periodBounds, type PartnerResult 
 import { getDb } from "../client";
 import { audit, BusinessError, newId, requirePerm, type Ctx } from "../context";
 import { balances, crBal, dr, post } from "../journal";
-import { registerApprovalHandler, requestApproval } from "./approvals";
+import { cancelPendingApproval, registerApprovalHandler, requestApproval } from "./approvals";
 import { getProfileVersion } from "./profile";
 import type { PeriodDoc, SnapshotDoc } from "./periods";
 
@@ -13,7 +13,7 @@ export interface WithdrawalDoc {
   partnerId: string;
   periodId: string;
   amountMinor: number;
-  status: "requested" | "approved" | "paid" | "rejected";
+  status: "requested" | "approved" | "paid" | "rejected" | "cancelled";
   evaluation: { withdrawableMinor: number; limitedBy: string; partner: PartnerResult; distributableMinor: number; reserveMinor: number; cashLines: { label: string; minor: number }[]; breaches: string[] };
   overrideReason?: string;
   approvalId?: string;
@@ -85,6 +85,18 @@ export async function payWithdrawal(ctx: Ctx, id: string, bankRef: string) {
   await post(ctx, { type: "partner_withdrawal", date: karachiDate(), withdrawalId: w._id, partnerId: w.partnerId, amountMinor: w.amountMinor }, profile);
   await db.collection<WithdrawalDoc>("withdrawals").updateOne({ _id: id }, { $set: { status: "paid", bankRef, paidAt: new Date() } });
   await audit(ctx, "withdrawal.pay", "withdrawal", id, { status: "approved" }, { status: "paid", bankRef });
+}
+
+/** Cancel a withdrawal that has not been paid yet. */
+export async function cancelWithdrawal(ctx: Ctx, id: string, reason: string) {
+  requirePerm(ctx, "withdrawal:request");
+  if (!reason.trim()) throw new BusinessError("A reason is required");
+  const db = await getDb();
+  const w = await db.collection<WithdrawalDoc>("withdrawals").findOne({ _id: id, orgId: ctx.orgId });
+  if (!w || !["requested", "approved"].includes(w.status)) throw new BusinessError("Only unpaid withdrawals can be cancelled");
+  await db.collection<WithdrawalDoc>("withdrawals").updateOne({ _id: id }, { $set: { status: "cancelled" } });
+  await cancelPendingApproval(ctx, w.approvalId, reason);
+  await audit(ctx, "withdrawal.cancel", "withdrawal", id, { status: w.status }, { status: "cancelled", reason: reason.trim() });
 }
 
 registerApprovalHandler("withdrawal", {

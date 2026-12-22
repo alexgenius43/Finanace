@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { acknowledgeAlert, evaluateAlerts, getDb, ORG_ID } from "@delta/db";
-import { Badge, Card, CardHeader, Empty, PageHeader, Table, Td, Th } from "@/components/ui";
+import { acknowledgeAlert, evaluateAlerts, getDb, ORG_ID, updateAlertRule } from "@delta/db";
+import { Badge, Card, CardHeader, Empty, Field, Input, PageHeader, Select, Table, Td, Th } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
-import { requireUser } from "@/lib/session";
+import { EditDialog, RowActions } from "@/components/row-actions";
+import { has, requireUser } from "@/lib/session";
 import { act, str, type ActionState } from "@/lib/action";
 import { dt } from "@/lib/utils";
 
@@ -15,13 +16,22 @@ async function ack(_: ActionState, fd: FormData) {
     return "Acknowledged";
   }, ["/alerts", "/dashboard"]);
 }
+async function saveRule(_: ActionState, fd: FormData) {
+  "use server";
+  const params = Object.fromEntries([...fd.entries()].filter(([k]) => k.startsWith("p:")).map(([k, v]) => [k.slice(2), String(v)]));
+  return act("config:approve", async (ctx) => {
+    await updateAlertRule(ctx, str(fd, "id"), { enabled: fd.get("enabled") === "on", severity: str(fd, "severity"), params });
+    return "Rule saved";
+  }, ["/alerts"]);
+}
 async function evaluate(_: ActionState) {
   "use server";
   return act("alerts:view", async () => `${await evaluateAlerts()} rules fired`, ["/alerts"]);
 }
 
 export default async function Alerts({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
-  await requireUser("alerts:view");
+  const u = await requireUser("alerts:view");
+  const canEdit = has(u, "config:approve");
   const { all } = await searchParams;
   const db = await getDb();
   const [rows, rules] = await Promise.all([
@@ -48,10 +58,33 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
         {rows.length === 0 ? <Empty title="No alerts" /> : null}
       </Card>
       <Card>
-        <CardHeader title="Rules" description="Edit thresholds in the alert_rules collection (admin UI: Configuration)." />
+        <CardHeader title="Rules" description="Turn rules on or off and tune their thresholds. The worker picks up changes on its next run." />
         <Table>
-          <thead><tr><Th>Rule</Th><Th>Severity</Th><Th>Parameters</Th><Th>Enabled</Th></tr></thead>
-          <tbody>{rules.map((r) => <tr key={String(r._id)}><Td>{r.label}</Td><Td>{r.severity}</Td><Td mono>{JSON.stringify(r.params)}</Td><Td>{r.enabled ? "Yes" : "No"}</Td></tr>)}</tbody>
+          <thead><tr><Th>Rule</Th><Th>Severity</Th><Th>Thresholds</Th><Th>Enabled</Th>{canEdit ? <Th /> : null}</tr></thead>
+          <tbody>
+            {rules.map((r) => {
+              const id = String(r._id);
+              const params = Object.entries((r.params ?? {}) as Record<string, number>);
+              return (
+                <tr key={id}>
+                  <Td>{r.label}</Td><Td>{r.severity}</Td>
+                  <Td className="text-[13px]">{params.length ? params.map(([k, v]) => `${k} ${v}`).join(" · ") : "—"}</Td>
+                  <Td>{r.enabled ? "Yes" : "No"}</Td>
+                  {canEdit ? (
+                    <Td>
+                      <RowActions>
+                        <EditDialog title={r.label} action={saveRule} id={id}>
+                          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={r.enabled} className="size-4" /> Enabled</label>
+                          <Field label="Severity" htmlFor={`sev-${id}`}><Select id={`sev-${id}`} name="severity" defaultValue={r.severity}>{["info", "warning", "critical"].map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
+                          {params.map(([k, v]) => <Field key={k} label={k} htmlFor={`${id}-${k}`}><Input id={`${id}-${k}`} name={`p:${k}`} inputMode="decimal" defaultValue={v} required /></Field>)}
+                        </EditDialog>
+                      </RowActions>
+                    </Td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
         </Table>
       </Card>
     </>

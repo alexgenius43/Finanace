@@ -1,6 +1,6 @@
 "use server";
 
-import { payWithdrawal, requestWithdrawal } from "@delta/db";
+import { cancelWithdrawal, payWithdrawal, requestWithdrawal } from "@delta/db";
 import { act, str, type ActionState } from "@/lib/action";
 
 export async function request(_: ActionState, fd: FormData) {
@@ -15,4 +15,11 @@ export async function pay(_: ActionState, fd: FormData) {
     await payWithdrawal(ctx, str(fd, "id"), str(fd, "bankRef"));
     return "Paid and posted to the ledger";
   }, ["/partners", "/dashboard"]);
+}
+
+export async function cancel(_: ActionState, fd: FormData) {
+  return act("withdrawal:request", async (ctx) => {
+    await cancelWithdrawal(ctx, str(fd, "id"), str(fd, "reason"));
+    return "Withdrawal cancelled";
+  }, ["/partners", "/approvals"]);
 }

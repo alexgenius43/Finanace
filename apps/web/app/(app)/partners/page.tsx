@@ -2,10 +2,11 @@ import { evaluateWithdrawal, getCurrentProfile, getDb, ORG_ID, partnerCards } fr
 import { parsePKR } from "@delta/core";
 import { Card, CardBody, CardHeader, Empty, Field, Input, Line, Notice, PageHeader, Select, StatusBadge, Table, Td, Th, Badge } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
+import { DeleteDialog, RowActions } from "@/components/row-actions";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { dt, pkr } from "@/lib/utils";
-import { pay, request } from "./actions";
+import { cancel, pay, request } from "./actions";
 
 export const metadata = { title: "Withdrawals" };
 
@@ -88,7 +89,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
         <Card>
           <CardHeader title="Withdrawals" />
           <Table>
-            <thead><tr><Th>Requested</Th><Th>Account</Th><Th>Period</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Action</Th></tr></thead>
+            <thead><tr><Th>Requested</Th><Th>Account</Th><Th>Period</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Action</Th><Th /></tr></thead>
             <tbody>
               {withdrawals.map((w) => (
                 <tr key={String(w._id)}>
@@ -100,6 +101,7 @@ export default async function Partners({ searchParams }: { searchParams: Promise
                       <ActionForm action={pay} className="flex gap-1.5"><input type="hidden" name="id" value={String(w._id)} /><Input name="bankRef" placeholder="Bank ref" required className="h-8 w-28 text-[13px]" aria-label="Bank reference" /><Submit size="xs" variant="outline">Mark paid</Submit></ActionForm>
                     ) : w.bankRef ?? "—"}
                   </Td>
+                  <Td>{(w.status === "requested" || w.status === "approved") && has(u, "withdrawal:request") ? <RowActions><DeleteDialog title="Cancel this withdrawal?" description={`${label.get(w.partnerId)} · ${pkr(w.amountMinor)} for ${w.periodId}. Any pending approval is withdrawn.`} action={cancel} id={String(w._id)} label="Cancel" reason={{ required: true }} /></RowActions> : null}</Td>
                 </tr>
               ))}
             </tbody>

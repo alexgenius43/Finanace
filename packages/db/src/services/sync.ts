@@ -417,6 +417,33 @@ export async function createAdAccount(ctx: Ctx, input: { label: string; external
   return id;
 }
 
+/** Rename an ad account. */
+export async function renameAdAccount(ctx: Ctx, id: string, label: string) {
+  requirePerm(ctx, "integrations:manage");
+  const clean = label.trim();
+  if (!clean) throw new BusinessError("Give the ad account a name");
+  const db = await getDb();
+  const cur = await db.collection("ad_accounts").findOne({ _id: id as never, orgId: ctx.orgId });
+  if (!cur) throw new BusinessError("Ad account not found");
+  const clash = await db.collection("ad_accounts").findOne({ orgId: ctx.orgId, _id: { $ne: id as never }, label: { $regex: `^${clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" } });
+  if (clash) throw new BusinessError("An ad account with this name already exists");
+  await db.collection("ad_accounts").updateOne({ _id: id as never }, { $set: { label: clean } });
+  await db.collection("integrations").updateOne({ orgId: ctx.orgId, type: "meta", refId: id }, { $set: { label: `Meta Ads — ${clean}` } });
+  await audit(ctx, "ads.rename_account", "ad_account", id, { label: cur.label }, { label: clean });
+}
+
+/** Delete an ad account that has no spend rows (its unused Meta integration goes with it). */
+export async function deleteAdAccount(ctx: Ctx, id: string) {
+  requirePerm(ctx, "integrations:manage");
+  const db = await getDb();
+  const cur = await db.collection("ad_accounts").findOne({ _id: id as never, orgId: ctx.orgId });
+  if (!cur) throw new BusinessError("Ad account not found");
+  if (await db.collection("ad_spend_daily").findOne({ orgId: ctx.orgId, adAccountId: id })) throw new BusinessError(`"${cur.label}" has spend rows. Move or delete them first.`);
+  await db.collection("integrations").deleteMany({ orgId: ctx.orgId, type: "meta", refId: id });
+  await db.collection("ad_accounts").deleteOne({ _id: id as never });
+  await audit(ctx, "ads.delete_account", "ad_account", id, { label: cur.label, externalId: cur.externalId }, null);
+}
+
 /** Move one spend row to another store and/or ad account. Ledger: old posting reversed, new one posted for the new store. */
 export async function reassignAdSpend(ctx: Ctx, rowId: string, input: { storeName?: string; confirmNewStore?: boolean; adAccountId?: string; note: string }) {
   requirePerm(ctx, "journal:adjust");

@@ -3,7 +3,7 @@ import { karachiDate, parsePKR } from "@delta/core";
 import { getDb } from "../client";
 import { audit, BusinessError, newId, requirePerm, type Ctx } from "../context";
 import { post } from "../journal";
-import { registerApprovalHandler, requestApproval } from "./approvals";
+import { cancelPendingApproval, registerApprovalHandler, requestApproval } from "./approvals";
 import { getCurrentProfile } from "./profile";
 
 export interface TrancheDoc {
@@ -12,7 +12,7 @@ export interface TrancheDoc {
   amountMinor: number;
   purpose: string;
   plannedDate: string;
-  status: "planned" | "approved" | "released" | "rejected";
+  status: "planned" | "approved" | "released" | "rejected" | "cancelled";
   releaseDate?: string;
   bankRef?: string;
   approvalId?: string;
@@ -25,7 +25,7 @@ export async function capitalSummary(orgId: string) {
   const profile = await getCurrentProfile();
   const rows = await db.collection<TrancheDoc>("capital_tranches").find({ orgId }).sort({ plannedDate: 1 }).toArray();
   const released = rows.filter((r) => r.status === "released").reduce((s, r) => s + r.amountMinor, 0);
-  const committed = rows.filter((r) => r.status !== "rejected").reduce((s, r) => s + r.amountMinor, 0);
+  const committed = rows.filter((r) => r.status !== "rejected" && r.status !== "cancelled").reduce((s, r) => s + r.amountMinor, 0);
   return { rows, envelopeMinor: profile.capital.envelopeMinor, releasedMinor: released, committedMinor: committed, warnAtPct: profile.capital.warnAtPct };
 }
 
@@ -56,6 +56,18 @@ export async function releaseTranche(ctx: Ctx, trancheId: string, bankRef: strin
   await post(ctx, { type: "capital_tranche_released", date: releaseDate, trancheId, amountMinor: t.amountMinor, providerPartnerId: profile.capital.providerPartnerId, bankRef }, profile);
   await db.collection<TrancheDoc>("capital_tranches").updateOne({ _id: trancheId }, { $set: { status: "released", bankRef, releaseDate } });
   await audit(ctx, "tranche.release", "capital_tranche", trancheId, { status: "approved" }, { status: "released", bankRef });
+}
+
+/** Cancel a tranche that has not been released yet (nothing was posted, so nothing to reverse). */
+export async function cancelTranche(ctx: Ctx, trancheId: string, reason: string) {
+  requirePerm(ctx, "tranche:propose");
+  if (!reason.trim()) throw new BusinessError("A reason is required");
+  const db = await getDb();
+  const t = await db.collection<TrancheDoc>("capital_tranches").findOne({ _id: trancheId, orgId: ctx.orgId });
+  if (!t || !["planned", "approved"].includes(t.status)) throw new BusinessError("Only planned or approved tranches can be cancelled");
+  await db.collection<TrancheDoc>("capital_tranches").updateOne({ _id: trancheId }, { $set: { status: "cancelled" } });
+  await cancelPendingApproval(ctx, t.approvalId, reason);
+  await audit(ctx, "tranche.cancel", "capital_tranche", trancheId, { status: t.status }, { status: "cancelled", reason: reason.trim() });
 }
 
 registerApprovalHandler("tranche", {

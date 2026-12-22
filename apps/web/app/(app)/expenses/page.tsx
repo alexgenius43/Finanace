@@ -3,6 +3,7 @@ import { getCurrentProfile, getDb, ORG_ID } from "@delta/db";
 import { karachiDate } from "@delta/core";
 import { Card, CardBody, CardHeader, Empty, Field, Input, Notice, PageHeader, Pagination, Select, StatusBadge, Table, Td, Th } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
+import { DeleteDialog, EditDialog, RowActions } from "@/components/row-actions";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { day, pkr, qs } from "@/lib/utils";
@@ -72,7 +73,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
           </FilterBar>
           <Card>
             <Table>
-              <thead><tr><Th>Date</Th><Th>Category</Th><Th>Payee</Th><Th>Requested by</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Ledger</Th>{canAdjust ? <Th>Change</Th> : null}</tr></thead>
+              <thead><tr><Th>Date</Th><Th>Category</Th><Th>Payee</Th><Th>Requested by</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Ledger</Th>{canAdjust ? <Th /> : null}</tr></thead>
               <tbody>
                 {rows.map((e) => (
                   <tr key={String(e._id)} className="hover:bg-muted/40">
@@ -83,22 +84,18 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                                       {canAdjust ? (
                       <Td>
                         {e.status === "posted" ? (
-                          <details>
-                            <summary className="cursor-pointer text-[13px] text-primary">Edit / void</summary>
-                            <ActionForm action={editExpense} className="mt-2 grid gap-2">
-                              <input type="hidden" name="id" value={String(e._id)} />
-                              <Input name="amount" inputMode="decimal" placeholder={`Amount (now ${e.amountMinor / 100})`} aria-label="New amount" />
-                              <Input name="date" type="date" defaultValue={e.date} aria-label="Date" />
-                              <Select name="storeId" defaultValue={e.storeId ?? ""} aria-label="Store / Channel"><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select>
-                              <Input name="reason" placeholder="Reason (required)" required aria-label="Reason" />
-                              <Submit variant="outline">Save change</Submit>
-                            </ActionForm>
-                            <ActionForm action={voidExpenseAction} className="mt-2 grid gap-2" confirm="Void this expense? The ledger posting is reversed.">
-                              <input type="hidden" name="id" value={String(e._id)} />
-                              <Input name="reason" placeholder="Reason to void (required)" required aria-label="Void reason" />
-                              <Submit variant="outline">Void expense</Submit>
-                            </ActionForm>
-                          </details>
+                          <RowActions>
+                            <EditDialog title="Edit expense" description={`${e.payee} · ${pkr(e.amountMinor)}. The old posting is reversed and the new one posted.`} action={editExpense} id={String(e._id)}>
+                              <Field label="Payee" htmlFor={`ep-${e._id}`}><Input id={`ep-${e._id}`} name="payee" defaultValue={e.payee} /></Field>
+                              <div className="grid grid-cols-2 gap-3">
+                                <Field label="Amount (PKR)" htmlFor={`ea-${e._id}`}><Input id={`ea-${e._id}`} name="amount" inputMode="decimal" defaultValue={(e.amountMinor / 100).toFixed(2)} /></Field>
+                                <Field label="Date" htmlFor={`ed-${e._id}`}><Input id={`ed-${e._id}`} name="date" type="date" defaultValue={e.date} /></Field>
+                              </div>
+                              <Field label="Store / Channel" htmlFor={`es-${e._id}`}><Select id={`es-${e._id}`} name="storeId" defaultValue={e.storeId ?? ""}><option value="">Division-wide</option>{stores.map((s) => <option key={String(s._id)} value={String(s._id)}>{s.name}</option>)}</Select></Field>
+                              <Field label="Reason" htmlFor={`er-${e._id}`}><Input id={`er-${e._id}`} name="reason" required /></Field>
+                            </EditDialog>
+                            <DeleteDialog title="Void this expense?" description={`${e.payee} · ${pkr(e.amountMinor)}. The ledger posting is reversed.`} action={voidExpenseAction} id={String(e._id)} label="Void" reason={{ required: true }} />
+                          </RowActions>
                         ) : null}
                       </Td>
                     ) : null}

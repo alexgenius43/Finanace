@@ -2,9 +2,10 @@ import { capitalSummary, ORG_ID } from "@delta/db";
 import { karachiDate } from "@delta/core";
 import { Card, CardBody, CardHeader, Empty, Field, Input, Notice, PageHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/action-form";
+import { DeleteDialog, RowActions } from "@/components/row-actions";
 import { has, requireUser } from "@/lib/session";
 import { day, pkr } from "@/lib/utils";
-import { propose, release } from "./actions";
+import { cancel, propose, release } from "./actions";
 
 export const metadata = { title: "Capital & Tranches" };
 
@@ -39,7 +40,7 @@ export default async function Capital() {
         <Card className="lg:col-span-2">
           <CardHeader title="Tranche schedule" />
           <Table>
-            <thead><tr><Th>Planned</Th><Th>Purpose</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Release</Th></tr></thead>
+            <thead><tr><Th>Planned</Th><Th>Purpose</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Release</Th><Th /></tr></thead>
             <tbody>
               {s.rows.map((t) => (
                 <tr key={t._id}>
@@ -49,6 +50,7 @@ export default async function Capital() {
                       <ActionForm action={release} className="flex gap-1.5"><input type="hidden" name="id" value={t._id} /><Input name="bankRef" placeholder="Bank ref" required className="h-8 w-28 text-[13px]" aria-label="Bank reference" /><Submit size="xs" variant="outline">Release</Submit></ActionForm>
                     ) : t.status === "released" ? `${day(t.releaseDate)} · ${t.bankRef}` : "—"}
                   </Td>
+                  <Td>{(t.status === "planned" || t.status === "approved") && has(u, "tranche:propose") ? <RowActions><DeleteDialog title="Cancel this tranche?" description={`${t.purpose} · ${pkr(t.amountMinor)}. Nothing was posted yet; any pending approval is withdrawn.`} action={cancel} id={t._id} label="Cancel" reason={{ required: true }} /></RowActions> : null}</Td>
                 </tr>
               ))}
             </tbody>

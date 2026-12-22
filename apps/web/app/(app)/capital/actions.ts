@@ -1,6 +1,6 @@
 "use server";
 
-import { proposeTranche, releaseTranche } from "@delta/db";
+import { cancelTranche, proposeTranche, releaseTranche } from "@delta/db";
 import { act, str, type ActionState } from "@/lib/action";
 
 export async function propose(_: ActionState, fd: FormData) {
@@ -15,4 +15,11 @@ export async function release(_: ActionState, fd: FormData) {
     await releaseTranche(ctx, str(fd, "id"), str(fd, "bankRef"));
     return "Released and posted to the capital account";
   }, ["/capital", "/dashboard"]);
+}
+
+export async function cancel(_: ActionState, fd: FormData) {
+  return act("tranche:propose", async (ctx) => {
+    await cancelTranche(ctx, str(fd, "id"), str(fd, "reason"));
+    return "Tranche cancelled";
+  }, ["/capital", "/approvals"]);
 }

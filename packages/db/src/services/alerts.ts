@@ -1,6 +1,6 @@
 import { addDays, karachiDate, periodIdOf, addMonths, formatPKR } from "@delta/core";
 import { getDb, ORG_ID } from "../client";
-import { audit, newId, type Ctx } from "../context";
+import { audit, BusinessError, newId, requirePerm, type Ctx } from "../context";
 import { estimatePeriod } from "./periods";
 import { getCurrentProfile } from "./profile";
 
@@ -115,4 +115,22 @@ function businessDaysAgo(n: number): Date {
 export async function acknowledgeAlert(ctx: Ctx, id: string) {
   await (await getDb()).collection("alerts").updateOne({ _id: id as never, orgId: ctx.orgId }, { $set: { acknowledgedAt: new Date(), acknowledgedBy: ctx.userName } });
   await audit(ctx, "alert.ack", "alert", id, null, null);
+}
+
+/** Edit one alert rule: on/off, severity, and its existing numeric thresholds. */
+export async function updateAlertRule(ctx: Ctx, id: string, input: { enabled: boolean; severity: string; params: Record<string, string> }) {
+  requirePerm(ctx, "config:approve");
+  if (!["info", "warning", "critical"].includes(input.severity)) throw new BusinessError("Severity must be info, warning or critical");
+  const db = await getDb();
+  const cur = await db.collection("alert_rules").findOne({ _id: id as never, orgId: ctx.orgId });
+  if (!cur) throw new BusinessError("Rule not found");
+  const params: Record<string, number> = {};
+  for (const k of Object.keys(cur.params ?? {})) {
+    const n = Number(input.params[k]);
+    if (!Number.isFinite(n) || n < 0) throw new BusinessError(`${k} must be a number of 0 or more`);
+    params[k] = n;
+  }
+  const set = { enabled: input.enabled, severity: input.severity, params };
+  await db.collection("alert_rules").updateOne({ _id: id as never }, { $set: set });
+  await audit(ctx, "alert_rule.update", "alert_rule", id, { enabled: cur.enabled, severity: cur.severity, params: cur.params }, set);
 }

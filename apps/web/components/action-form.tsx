@@ -30,6 +30,8 @@ export function ActionForm({
   const printRequested = useRef(false);
   useEffect(() => {
     if (state?.ok && resetOnSuccess) ref.current?.reset();
+    // Forms inside a dialog close it once saved; the refreshed row is the feedback.
+    if (state?.ok) ref.current?.closest("dialog")?.close();
     if (state?.ok && printRequested.current) {
       printRequested.current = false;
       window.setTimeout(() => window.print(), 0);
