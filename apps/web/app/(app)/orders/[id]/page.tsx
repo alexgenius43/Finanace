@@ -5,7 +5,8 @@ import { ActionForm, Submit } from "@/components/action-form";
 import { Badge, Card, CardHeader, Field, Input, LinkButton, Notice, PageHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
 import { getCtx } from "@/lib/session";
 import { day, pkr } from "@/lib/utils";
-import { cancelOrder } from "../actions";
+import { cancelOrder, removeOrder } from "../actions";
+import { DeleteDialog } from "@/components/row-actions";
 import { OrderForm } from "../order-form";
 
 export const metadata = { title: "Order" };
@@ -31,7 +32,21 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
       <PageHeader
         title={`Order ${o.name}`}
         description={`${store?.name ?? o.storeId ?? "No store"} · ${day(o.createdAt)}`}
-        actions={editable ? <LinkButton href={`/orders/${id}/book`} size="sm">Book Trax &amp; print label</LinkButton> : ship ? <LinkButton href={`/api/shipments/${ship.cn}/label`} size="sm" variant="outline">Print label</LinkButton> : undefined}
+        actions={
+          <div className="flex items-center gap-2">
+            {editable ? <LinkButton href={`/orders/${id}/book`} size="sm">Book Trax &amp; print label</LinkButton> : ship ? <LinkButton href={`/api/shipments/${ship.cn}/label`} size="sm" variant="outline">Print label</LinkButton> : null}
+            {canManage ? (
+              <DeleteDialog
+                title={`Delete order ${o.name}?`}
+                description={`${ship ? `Shipment ${ship.cn} stays and goes back to the matching queue. ` : ""}${manual || o.source === "courier" ? "" : "Shopify sync may bring this order back while the store sync is on. "}This cannot be undone.`}
+                action={removeOrder}
+                id={id}
+                reason={{}}
+                extra={<input type="hidden" name="back" value="1" />}
+              />
+            ) : null}
+          </div>
+        }
       />
       {o.status === "cancelled" ? <Notice tone="warning">Cancelled{o.cancelReason ? `: ${o.cancelReason}` : ""}</Notice> : null}
       <Card className="mt-4">

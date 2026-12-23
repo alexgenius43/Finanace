@@ -1,6 +1,6 @@
 "use server";
 
-import { BusinessError, bookManualOrder, cancelManualOrder, createManualOrder, updateManualOrder, type ManualOrderInput } from "@delta/db";
+import { BusinessError, bookManualOrder, cancelManualOrder, createManualOrder, deleteOrder, updateManualOrder, type ManualOrderInput } from "@delta/db";
 import { parsePKR } from "@delta/core";
 import { redirect } from "next/navigation";
 import { act, str, type ActionState } from "@/lib/action";
@@ -79,5 +79,14 @@ export async function bookOrder(_: ActionState, fd: FormData): Promise<ActionSta
     return out.linked === false ? `Booked — CN ${out.cn}. The order could not be linked automatically; link it from Shipments.` : `Booked — CN ${out.cn}`;
   }, ["/orders", `/orders/${id}`, "/shipments"]);
   if (r?.ok && target) redirect(target);
+  return r;
+}
+
+export async function removeOrder(_: ActionState, fd: FormData): Promise<ActionState> {
+  const r = await act("shipments:manage", async (ctx) => {
+    const d = await deleteOrder(ctx, str(fd, "id"), str(fd, "reason"));
+    return `Order ${d.name} deleted${d.unlinked ? `; its shipment is back in the matching queue` : ""}`;
+  }, ["/orders", "/shipments", "/shipments/matching"]);
+  if (r?.ok && fd.get("back") === "1") redirect("/orders");
   return r;
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { addCnsVerified, assignShipmentStore, cancelShipments, linkShipment, runMatching, stageCsvImport, unlinkShipment, upsertShipment } from "@delta/db";
+import { addCnsVerified, assignShipmentStore, cancelShipments, deleteShipments, linkShipment, runMatching, stageCsvImport, unlinkShipment, upsertShipment } from "@delta/db";
 import { parsePKR } from "@delta/core";
 import { redirect } from "next/navigation";
 import { act, str, type ActionState } from "@/lib/action";
@@ -76,4 +76,19 @@ export async function assignStoreBulk(_: ActionState, fd: FormData) {
     const n = await assignShipmentStore(ctx, ids, str(fd, "storeId"));
     return `${n} shipment${n === 1 ? "" : "s"} updated`;
   }, ["/shipments", "/dashboard"]);
+}
+
+const deletedMsg = (r: { deleted: number; reversed: number }) =>
+  `${r.deleted} shipment${r.deleted === 1 ? "" : "s"} deleted${r.reversed ? `; ${r.reversed} ledger entr${r.reversed === 1 ? "y" : "ies"} reversed` : ""}`;
+
+export async function deleteShipment(_: ActionState, fd: FormData) {
+  return act("shipments:manage", async (ctx) => deletedMsg(await deleteShipments(ctx, [str(fd, "id")], str(fd, "reason"))), ["/shipments", "/orders", "/cod", "/dashboard", "/journal"]);
+}
+
+export async function deleteShipmentsBulk(_: ActionState, fd: FormData) {
+  return act("shipments:manage", async (ctx) => {
+    const ids = fd.getAll("ids").map(String).filter(Boolean);
+    if (!ids.length) throw new Error("Tick at least one shipment");
+    return deletedMsg(await deleteShipments(ctx, ids, str(fd, "reason")));
+  }, ["/shipments", "/orders", "/cod", "/dashboard", "/journal"]);
 }

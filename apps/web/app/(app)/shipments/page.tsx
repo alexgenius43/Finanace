@@ -8,7 +8,8 @@ import { DialogButton } from "@/components/dialog-button";
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { day, maskPhone, pkr, qs } from "@/lib/utils";
-import { addOne, cancelCns, pasteCns, uploadBookings } from "./actions";
+import { addOne, cancelCns, deleteShipment, pasteCns, uploadBookings } from "./actions";
+import { DeleteDialog, RowActions } from "@/components/row-actions";
 import { BulkBar, RowBox, SelectAll } from "./bulk-assign";
 
 export const metadata = { title: "Shipments" };
@@ -107,7 +108,7 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
         {manage ? <BulkBar stores={stores.map((x) => ({ id: String(x._id), name: x.name as string }))} /> : null}
         <Table>
           <thead>
-            <tr>{manage ? <Th className="w-8"><SelectAll /></Th> : null}<Th>CN</Th><Th>Courier</Th><Th>Store</Th><Th>Booked</Th><Th>Consignee</Th><Th>Status</Th><Th align="right">COD</Th><Th>Order</Th><Th>Settlement</Th></tr>
+            <tr>{manage ? <Th className="w-8"><SelectAll /></Th> : null}<Th>CN</Th><Th>Courier</Th><Th>Store</Th><Th>Booked</Th><Th>Consignee</Th><Th>Status</Th><Th align="right">COD</Th><Th>Order</Th><Th>Settlement</Th>{manage ? <Th /> : null}</tr>
           </thead>
           <tbody>
             {rows.map((s) => (
@@ -122,6 +123,19 @@ export default async function Shipments({ searchParams }: { searchParams: Promis
                 <Td align="right">{pkr(s.codAmountMinor)}{s.amountMismatchMinor ? <div className="text-xs text-warning">Δ {pkr(s.amountMismatchMinor)} vs Shopify</div> : null}</Td>
                 <Td>{s.orderId ? <span className="text-[13px]">{s.orderRef ?? "linked"} <Badge tone="neutral">{s.matchStrategy === "courier_order" ? "auto order" : s.matchStrategy}</Badge></span> : <Link href="/shipments/matching" className="text-[13px] text-warning hover:underline">Unmatched{s.cogsEstimated ? " · COGS est." : ""}</Link>}</Td>
                 <Td>{s.settlementId ? <Link href={`/cod/settlements/${s.settlementId}`} className="text-[13px] text-primary hover:underline">Settled</Link> : <span className="text-xs text-muted-foreground">—</span>}</Td>
+                {manage ? (
+                  <Td>
+                    <RowActions>
+                      <DeleteDialog
+                        title={`Delete shipment ${s.cn}?`}
+                        description={`Removes the shipment and its tracking history.${s.revenueRecognized || s.settlementId ? " Revenue, COGS and settlement entries posted for it are reversed (dated today)." : ""}${s.matchStrategy === "courier_order" ? " The order made from it is removed too." : ""} Courier sync will not add it back; adding the CN by hand again will.`}
+                        action={deleteShipment}
+                        id={String(s._id)}
+                        reason={{}}
+                      />
+                    </RowActions>
+                  </Td>
+                ) : null}
               </tr>
             ))}
           </tbody>

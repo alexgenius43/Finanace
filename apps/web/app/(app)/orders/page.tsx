@@ -5,6 +5,8 @@ import { Card, Empty, LinkButton, PageHeader, Pagination, StatusBadge, Table, Td
 import { FilterBar, FInput, FSelect } from "@/components/filters";
 import { has, requireUser } from "@/lib/session";
 import { day, maskPhone, pkr, qs } from "@/lib/utils";
+import { DeleteDialog, RowActions } from "@/components/row-actions";
+import { removeOrder } from "./actions";
 
 export const metadata = { title: "Orders" };
 const PAGE = 50;
@@ -32,6 +34,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
   const byOrder = new Map(ships.map((s) => [s.orderId, s]));
   const storeName = new Map(stores.map((s) => [String(s._id), s.name]));
   const fullPii = has(u, "pii:full");
+  const canManage = has(u, "shipments:manage");
   return (
     <>
       <PageHeader title="Orders" description="Shopify orders, orders logged by hand (WhatsApp / social channels), and orders created from courier shipments that matched no order, across all stores and channels." actions={has(u, "shipments:manage") ? <LinkButton href="/orders/new" size="sm">New order</LinkButton> : undefined} />
@@ -46,7 +49,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
       <Card>
         <Table>
           <thead>
-            <tr><Th>Order</Th><Th>Date</Th><Th>Store / Channel</Th><Th>Customer</Th><Th>City</Th><Th>Payment</Th><Th align="right">Total</Th><Th>Shipment</Th></tr>
+            <tr><Th>Order</Th><Th>Date</Th><Th>Store / Channel</Th><Th>Customer</Th><Th>City</Th><Th>Payment</Th><Th align="right">Total</Th><Th>Shipment</Th>{canManage ? <Th /> : null}</tr>
           </thead>
           <tbody>
             {rows.map((o) => {
@@ -61,6 +64,19 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
                   <Td>{o.status === "cancelled" ? <StatusBadge status="cancelled" /> : <Badge>{o.paymentMethod.toUpperCase()}</Badge>}</Td>
                   <Td align="right">{pkr(o.totalMinor)}</Td>
                   <Td>{s ? <Link href={`/shipments?q=${s.cn}`} className="font-mono text-[13px] text-primary hover:underline">{s.cn}</Link> : <span className="text-xs text-muted-foreground">Not shipped / unmatched</span>}{s ? <div><StatusBadge status={s.normalizedStatus} /></div> : null}</Td>
+                  {canManage ? (
+                    <Td>
+                      <RowActions>
+                        <DeleteDialog
+                          title={`Delete order ${o.name}?`}
+                          description={`${s ? `Shipment ${s.cn} stays and goes back to the matching queue. ` : ""}${o.source === "manual" || o.source === "courier" ? "" : "Shopify sync may bring this order back while the store sync is on. "}This cannot be undone.`}
+                          action={removeOrder}
+                          id={String(o._id)}
+                          reason={{}}
+                        />
+                      </RowActions>
+                    </Td>
+                  ) : null}
                 </tr>
               );
             })}

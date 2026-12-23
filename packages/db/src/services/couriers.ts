@@ -8,6 +8,7 @@ import { getDb, withTransaction } from "../client";
 import { audit, BusinessError, newId, requirePerm, type Ctx } from "../context";
 import { post, postEntry } from "../journal";
 import { getCurrentProfile, getProfileFor } from "./profile";
+import { clearShipmentDeleted, isShipmentDeleted } from "./deletions";
 
 export interface ShipmentDoc {
   _id: string;
@@ -60,6 +61,10 @@ export async function upsertShipment(ctx: Ctx, courierId: string, snap: Shipment
   const col = await ship();
   const cn = snap.cn.trim().toUpperCase();
   if (!cn) throw new BusinessError("CN is required");
+  // Deleted by hand: automatic intake must not bring it back; adding it by hand again does.
+  if (source === "api" || source === "webhook") {
+    if (await isShipmentDeleted(ctx.orgId, courierId, cn)) return "";
+  } else await clearShipmentDeleted(ctx.orgId, courierId, cn);
   const bookedAt = snap.bookedAt ? new Date(snap.bookedAt) : new Date();
   const now = new Date();
   await col.updateOne(
